@@ -64,6 +64,21 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void ReadingAndPrintingAFormula()
+    {
+        FormulaParseResult formula = FormulaParser.Parse("M / (b × h₀^2)");
+
+        formula.Numbers.Should().Equal("M", "b", "h₀");
+        FormulaPrinter.Print(formula.Root!).Should().Be("M/(b*h₀^2)");
+        FormulaPrinter.PrintMath(formula.Root!).Should().Be("M / (b × h₀²)");
+        FormulaFraction fraction = FormulaPrinter.Layout(formula.Root!).Should().BeOfType<FormulaFraction>().Subject;
+        fraction.Numerator.Should().BeOfType<FormulaAtom>().Which.Text.Should().Be("M");
+
+        FormulaParser.Parse("2a + 1").Diagnostic.Should().Be(new FormulaDiagnostic(FormulaErrorCode.MissingOperator, new SourceSpan(1, 1)));
+        FormulaParser.Parse("2a + 1").Diagnostic!.Value.Span.End.Should().Be(2);
+    }
+
+    [Fact]
     public void AVocabularyOfOnesOwn()
     {
         SyntaxSymbol beam = SyntaxSymbol.CreateName("beam(", SymbolKind.Function);

@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <RootNamespace>Barbatos.Pallas.Expressions</RootNamespace>
-    <Description>Lexer, Pratt parser and abstract syntax tree for calculator expressions, following the operator precedence of a reference scientific calculator, with implicit multiplication, precise error spans, and linear and LaTeX printers.</Description>
+    <Description>Lexer, Pratt parser and abstract syntax tree for calculator expressions, following the operator precedence of a reference scientific calculator, with implicit multiplication, precise error spans, and linear and LaTeX printers; and a reader and printers for the formulas of design codes, with names of any length and no implicit multiplication.</Description>
   </PropertyGroup>
 
 </Project>

@@ -18,8 +18,8 @@ How a value is held, rounded and displayed is the subject of
 
 | Namespace | Description |
 |-----------|-------------|
-| **[`Barbatos.Pallas.Engine`](#barbatospallasengine-namespace)** | The calculation engine: values and their precision rule, sessions and memory, the display, calculus, the calculator's applications, compiled expressions and the plugin API. |
-| **[`Barbatos.Pallas.Expressions`](#barbatospallasexpressions-namespace)** | Canonical Linear Syntax read into an immutable syntax tree and printed back as linear text or LaTeX; it evaluates nothing. |
+| **[`Barbatos.Pallas.Engine`](#barbatospallasengine-namespace)** | The calculation engine: values and their precision rule, sessions and memory, the display, calculus, the calculator's applications, compiled expressions, the evaluation of formulas and the plugin API. |
+| **[`Barbatos.Pallas.Expressions`](#barbatospallasexpressions-namespace)** | Canonical Linear Syntax read into an immutable syntax tree and printed back as linear text or LaTeX, and the formulas of design codes read and printed the same way; it evaluates nothing. |
 | **[`Barbatos.Pallas.Numerics`](#barbatospallasnumerics-namespace)** | The calculator mathematics .NET lacks: trigonometry in three angle units, integer functions, fractions, sexagesimal angles, the error function and the Poisson probability. |
 | **[`Barbatos.Pallas.LinearAlgebra`](#barbatospallaslinearalgebra-namespace)** | Exact determinants, inverses and linear systems of decimal matrices, on `BigInteger`. |
 | **[`Barbatos.Pallas.Statistics`](#barbatospallasstatistics-namespace)** | Exact sums, means, variances, fits and quartile ranks of decimal data, with no `double`. |
@@ -34,7 +34,9 @@ Binds, compiles and evaluates the syntax tree of `Barbatos.Pallas.Expressions`. 
 memory and history. A calculation is a `Calculation` - its `Value`, its error as a `CalcError`, and its display.
 The applications beyond Calculate are methods of the session (Distribution, Equation, Inequality, Ratio, Math
 Box) or values it holds (Matrix, Vector, Statistics). `CompiledExpression` calculates one expression at many x,
-and `IMathFunction` adds a function of one's own.
+and `IMathFunction` adds a function of one's own. `FormulaEvaluator` calculates a formula read by `FormulaParser`
+with the values of its names (`FormulaBindings`), by the same precision rule, and `FormulaValueNotation` prints it
+with those values (docs/FORMULAS.md).
 
 ### Classes
 
@@ -53,6 +55,9 @@ and `IMathFunction` adds a function of one's own.
 | [`EngineBudget`](#enginebudget-class-record) | The limits on one calculation's work (docs/PRECISION.md §11). Exceeding either is a Time Out, never a hang. |
 | [`EvaluationContext`](#evaluationcontext-class) | What a function may know about the calculation it is evaluated in. |
 | [`FormattedResult`](#formattedresult-class-record) | A result as the calculator displays it. |
+| [`FormulaBindings`](#formulabindings-class) | The values a formula is evaluated with: numbers, lists that `sum` adds up, and the tables and keys that `table` reads a row of. |
+| [`FormulaEvaluator`](#formulaevaluator-class) | Evaluates a formula read by `FormulaParser` with the values bound to its names, under the precision rule of the engine (docs/FORMULAS.md §4). |
+| [`FormulaValueNotation`](#formulavaluenotation-class) | A `FormulaNotation` that writes the values of `FormulaBindings` in place of the names they are bound to, as a calculation is shown to be checked: `M / (b × h0²)` becomes `60 / (0.22 × 0.36²)`. |
 | [`FunctionSignature`](#functionsignature-class) | The name, arity and availability of a plugin function. |
 | [`InequalitySolution`](#inequalitysolution-class) | What `CalculatorSession.SolveInequality` found for a polynomial inequality (manual pp. 124-125). |
 | [`MatrixSnapshot`](#matrixsnapshot-class-record) | A matrix or a vector of a `SessionSnapshot`: its size and its entries, row by row. |
@@ -90,6 +95,7 @@ and `IMathFunction` adds a function of one's own.
 | [`DistributionKind`](#distributionkind-enum) | The calculation types of the Distribution application (manual p. 96). |
 | [`ExtremumKind`](#extremumkind-enum) | Which extremum of a polynomial a `PolynomialExtremum` is (manual p. 117). |
 | [`FormatTarget`](#formattarget-enum) | The conversions of the FORMAT menu (manual pp. 42-50). |
+| [`FormulaErrorKind`](#formulaerrorkind-enum) | Why a formula gives no value (docs/FORMULAS.md §4). |
 | [`FractionResult`](#fractionresult-enum) | The Fraction Result setting (manual p. 24). |
 | [`InputOutput`](#inputoutput-enum) | The Input/Output setting (manual p. 22). Input is always Canonical Linear Syntax in the engine; the setting decides the forms a result may be displayed in. |
 | [`MatrixVariable`](#matrixvariable-enum) | The matrix variables of the Matrix application (manual pp. 132-136). |
@@ -119,6 +125,8 @@ and `IMathFunction` adds a function of one's own.
 | [`CalcError`](#calcerror-struct) | An error of a calculation: what went wrong and where. |
 | [`CellAddress`](#celladdress-struct) | One cell of the Spreadsheet application, by column and row (manual pp. 100-101). |
 | [`EvalResult`](#evalresult-struct) | The outcome of evaluating one operation or function: a value, or a calculator error. |
+| [`FormulaError`](#formulaerror-struct) | Why a formula gives no value, and where in its text. |
+| [`FormulaResult`](#formularesult-struct) | The outcome of evaluating a formula: a value, or the error that stopped it. |
 | [`IntegralEstimate`](#integralestimate-struct) | The error estimate of one numerical integration in a calculation (invariant I7 of docs/PRECISION.md). |
 | [`NumberFormat`](#numberformat-struct) | The Number Format setting (manual p. 23): Norm 1, Norm 2, Fix 0-9 or Sci 1-10. |
 | [`ScaledDecimal`](#scaleddecimal-struct) | A number written as a `Decimal` mantissa times a power of ten, so reference data keeps every published digit without `Double`. |
@@ -501,6 +509,104 @@ public sealed record FormattedResult(string Text, string Latex)
 
 - **`Text`** (`string`, init): The display in the output notation of docs/LINEAR-SYNTAX.md §7: `13⌟6`, `45√(3)+10√(2)`, `1.67×10^-1`, `2∠45`. Several results are separated by `, ` (`; ` with a comma decimal mark).
 - **`Latex`** (`string`, init): The same display in LaTeX, for copy and export.
+
+---
+
+### `FormulaBindings` Class
+
+The values a formula is evaluated with: numbers, lists that `sum` adds up, and the tables and keys that `table` reads a row of.
+
+```csharp
+public sealed class FormulaBindings
+```
+
+#### Remarks
+
+Every value is a real number. A `decimal` is bound exactly; a `double` is bound as a `Value` made by `Value.FromDouble`, which applies the precision rule (docs/PRECISION.md §3) where everyone reading the code can see it.
+
+A name is found as the parser reads it: case-sensitive, after Unicode normalization form C. Binding a name again replaces what it was bound to, so the result of one formula can be bound for the next. Bindings may be read by any number of evaluations at once, but not while they change.
+
+#### Methods
+
+- **`Number(string name, Value value)`** → `FormulaBindings`
+  Binds a name to a number. A value that is not a real number is an `ArgumentException`.
+- **`Number(string name, decimal value)`** → `FormulaBindings`
+  Binds a name to a number, exactly.
+- **`List(string name, IEnumerable<Value> values)`** → `FormulaBindings`
+  Binds a name to a list of numbers, for `sum`; none, for a sum of 0.
+- **`List(string name, IEnumerable<decimal> values)`** → `FormulaBindings`
+  Binds a name to a list of numbers, exactly, for `sum`.
+- **`Table(string name, IEnumerable<KeyValuePair<string, Value>> rows)`** → `FormulaBindings`
+  Binds a name to a table of numbers by key, for `table`: each key once, compared as ordinal text.
+- **`Table(string name, IEnumerable<KeyValuePair<string, decimal>> rows)`** → `FormulaBindings`
+  Binds a name to a table of numbers by key, exactly, for `table`.
+- **`Key(string name, string key)`** → `FormulaBindings`
+  Binds a name to a key, the text that picks the row of a table: the position of a column, a class of exposure.
+
+---
+
+### `FormulaEvaluator` Class
+
+Evaluates a formula read by `FormulaParser` with the values bound to its names, under the precision rule of the engine (docs/FORMULAS.md §4).
+
+```csharp
+public static class FormulaEvaluator
+```
+
+#### Remarks
+
+A formula is calculated as the engine calculates a line, by the same arithmetic and the same functions, so a design formula is as precise as the calculator: a written number is read into `decimal` exactly, `0.1+0.2` is exactly 0.3 and `h0^2` exactly the square of the `decimal` bound to `h0`; a function on `double`, such as a root or a sine, gives 15 significant digits (docs/PRECISION.md §3).
+
+The range is that of the `CalculatorProfile.Extended` profile, the range of `double`, because a formula serves engineering and accounting work and not the calculator's display. Angles are in radians, as in every programming language, since a formula has no angle setting to depend on.
+
+Two powers differ from the line, on purpose: `x^0` is 1 for every `x`, `0^0` included, as in every programming language and in the polynomials a formula writes; and a negative number has a real power only for a whole exponent, because an exponent calculated from data, `2/a`, is a fraction of odd denominator only by the accident of its last digit (docs/FORMULAS.md §4).
+
+Evaluation stops at the first error, operands from left to right, and returns it with its span; nothing throws for a value. The work is bounded by the size of the formula and of the lists it adds up.
+
+#### Methods
+
+- **`Evaluate(FormulaNode formula, FormulaBindings bindings)`** *(static)* → `FormulaResult`
+  Evaluates a formula: the `FormulaParseResult.Root` of a text that was read, with the values of the names it uses.
+
+---
+
+### `FormulaValueNotation` Class
+
+A `FormulaNotation` that writes the values of `FormulaBindings` in place of the names they are bound to, as a calculation is shown to be checked: `M / (b × h0²)` becomes `60 / (0.22 × 0.36²)`.
+
+```csharp
+public sealed class FormulaValueNotation : FormulaNotation
+```
+
+#### Remarks
+
+A name that is not bound is written as its symbol. How names and numbers read otherwise is the notation it is given, `FormulaNotation.Default` when none is.
+
+#### Constructors
+
+- **`FormulaValueNotation(FormulaBindings bindings, NumberFormat format, FormulaNotation? notation = null)`**
+  Initializes a notation that writes each value in a number format of the calculator, `NumberFormat.Fix(int)` or `NumberFormat.Norm1`; a negative value is written with the sign the printer writes, `−` (U+2212).
+- **`FormulaValueNotation(FormulaBindings bindings, Func<string, Value, string> format, FormulaNotation? notation = null)`**
+  Initializes a notation that writes each value as a function says, given the name it is bound to: for an element of a list, the list's; for a row, the table's. A name is all a format needs to know the quantity, and so the unit and the decimals, of a value.
+
+#### Properties
+
+- **`ArgumentSeparator`** (`string`, override): Gets the separator of the notation it was given.
+
+#### Methods
+
+- **`Symbol(FormulaName name)`** *(override)* → `string`
+  Returns how a name reads in the notation it was given.
+- **`Table(FormulaName table, FormulaName key)`** *(override)* → `string`
+  Returns how a row of a table reads in the notation it was given.
+- **`Number(FormulaNumber number)`** *(override)* → `string`
+  Returns how a written number reads in the notation it was given.
+- **`ValueOf(FormulaName name)`** *(override)* → `FormulaValueText?`
+  Returns the value bound to a name, written by the format, or `null` when it is not bound.
+- **`ValuesOf(FormulaName list)`** *(override)* → `IReadOnlyList<FormulaValueText>?`
+  Returns the values of the list bound to a name, written by the format, or `null` when it is not bound.
+- **`RowOf(FormulaName table, FormulaName key)`** *(override)* → `FormulaValueText?`
+  Returns the row of a table that the key picks, written by the format, or `null` when the table or the key is not bound or the table has no such row.
 
 ---
 
@@ -1234,6 +1340,28 @@ public enum FormatTarget
 
 ---
 
+### `FormulaErrorKind` Enum
+
+Why a formula gives no value (docs/FORMULAS.md §4).
+
+```csharp
+public enum FormulaErrorKind
+```
+
+#### Remarks
+
+Of `OutOfDomain`: the calculator takes the real root of a negative number for an exponent that is a fraction of odd denominator; a formula does not, because an exponent calculated from data is that fraction only by the accident of its last digit (docs/FORMULAS.md §4).
+
+#### Fields
+
+- **`DivisionByZero`** (`0`): A division by zero, and zero raised to a negative power, which divides by zero: `a/0`, `0^-1`.
+- **`OutOfDomain`** (`1`): An argument outside the domain of its function or operator: `sqrt(-1)`, `ln(0)`, `asin(2)`, `tan` at an odd multiple of π/2, and a negative number raised to a power that is not whole: `(-8)^0.5`, and `(-8)^(1/3)` too.
+- **`OutOfRange`** (`2`): A result beyond the range of `double`, about ±1.8×10³⁰⁸: `exp(1000)`, `1e200*1e200`; or a number written beyond it, `1e400`.
+- **`UnboundName`** (`3`): A name the bindings do not hold in the role the formula uses it in: a number, a list, a table or a key.
+- **`MissingRow`** (`4`): The text bound to the key names no row of the table: `table(T, k)`.
+
+---
+
 ### `FractionResult` Enum
 
 The Fraction Result setting (manual p. 24).
@@ -1615,6 +1743,47 @@ Errors are returned rather than thrown, so a plugin function reports a Math ERRO
 
 ---
 
+### `FormulaError` Struct
+
+Why a formula gives no value, and where in its text.
+
+```csharp
+public readonly struct FormulaError : IEquatable<FormulaError>
+```
+
+#### Constructors
+
+- **`FormulaError(FormulaErrorKind Kind, SourceSpan Span, string? Name = null)`**
+  Why a formula gives no value, and where in its text.
+
+#### Properties
+
+- **`Kind`** (`FormulaErrorKind`, init): What went wrong.
+- **`Span`** (`SourceSpan`, init): Where: the operator of a failed operation, the call of a failed function or of a missing row, the name that is not bound, the number that cannot be read.
+- **`Name`** (`string?`, init): The name that is not bound, or the table that has no such row; otherwise `null`.
+
+---
+
+### `FormulaResult` Struct
+
+The outcome of evaluating a formula: a value, or the error that stopped it.
+
+```csharp
+public readonly struct FormulaResult : IEquatable<FormulaResult>
+```
+
+#### Remarks
+
+Errors are returned rather than thrown: a formula that cannot be evaluated is a result to report, not a fault.
+
+#### Properties
+
+- **`Value`** (`Value`): Gets the value, a real number; meaningful only when `FormulaResult.Succeeded`. `Value.IsExact` tells whether it was computed in `decimal` from decimal input, never through `double`: rounded at most at the 28th digit, as a quotient such as `1/3` is.
+- **`Error`** (`FormulaError?`): Gets the error, or `null` when the formula gave a value.
+- **`Succeeded`** (`bool`): Gets a value indicating whether the formula gave a value.
+
+---
+
 ### `IntegralEstimate` Struct
 
 The error estimate of one numerical integration in a calculation (invariant I7 of docs/PRECISION.md).
@@ -1754,6 +1923,12 @@ Reads Canonical Linear Syntax, the text form of what is typed on the calculator,
 tree back as linear text (`LinearPrinter`) or LaTeX (`LatexPrinter`). The spellings it knows are a
 `SyntaxVocabulary`. Parsing never throws for input: an error is a `SyntaxDiagnostic` with the span it is at.
 
+Formulas, the expressions a design code or a calculation sheet writes, have a language of their own: names of any
+length, no implicit multiplication and the precedence of programming languages (docs/FORMULAS.md). `FormulaParser`
+reads one into a tree of `FormulaNode`s, and `FormulaPrinter` writes it back in canonical form, in the notation of
+mathematics or as a `FormulaLayout` to draw, the way a `FormulaNotation` says. Reading never throws for input either:
+an error is a `FormulaDiagnostic`.
+
 ### Classes
 
 | Class | Description |
@@ -1763,6 +1938,27 @@ tree back as linear text (`LinearPrinter`) or LaTeX (`LatexPrinter`). The spelli
 | [`CellRange`](#cellrange-class) | A Spreadsheet range such as `A1:B5`, the argument of `Sum(` and its siblings. |
 | [`CellReference`](#cellreference-class) | A Spreadsheet cell reference: `A1`, `$A1`, `A$1` or `$A$1`. |
 | [`ExpressionParser`](#expressionparser-class) | Reads Canonical Linear Syntax into a syntax tree, following the calculation priority of the reference calculator (manual p. 168). |
+| [`FormulaAtom`](#formulaatom-class) | A piece of text of a drawn formula: a symbol, a number, an operator, a function name, a separator or a value. |
+| [`FormulaBinary`](#formulabinary-class) | Two operands and the operator between them: `a+b`, `M/(b*h0^2)`. |
+| [`FormulaCall`](#formulacall-class) | A function and its arguments: `max(a, b)`, `sqrt(x)`, `sum(L)`, `table(T, k)`. |
+| [`FormulaFence`](#formulafence-class) | Brackets as tall as what they hold: the parentheses the author wrote, those of a function's arguments, the bars of an absolute value. |
+| [`FormulaFraction`](#formulafraction-class) | A quotient drawn as a fraction: the numerator over a bar over the denominator. |
+| [`FormulaFunction`](#formulafunction-class) | A function a formula may call: its name, how many arguments it takes and what each of them must be. |
+| [`FormulaGroup`](#formulagroup-class) | Parentheses the author wrote: `(a+b)`. |
+| [`FormulaLayout`](#formulalayout-class) | A formula as it is drawn, written by `FormulaPrinter.Layout`: rows of text, fractions, powers, roots and fences, the way a standard typesets it. |
+| [`FormulaName`](#formulaname-class) | A name in a formula: a number it is evaluated with, or the list, the table or the key a function argument names. |
+| [`FormulaNegation`](#formulanegation-class) | A minus sign before an operand: `-x`, and `-x^2`, which is `-(x^2)`. |
+| [`FormulaNode`](#formulanode-class) | A node of the immutable tree of a formula. |
+| [`FormulaNotation`](#formulanotation-class) | What `FormulaPrinter.PrintMath` and `FormulaPrinter.Layout` cannot know from the tree: how each name and each written number reads, what separates the arguments of a function, and, for a formula printed with its values, the value that stands in place of each name. |
+| [`FormulaNumber`](#formulanumber-class) | A number as written in a formula: `12`, `0.50`, `1e6`, `2.5E-3`. |
+| [`FormulaParser`](#formulaparser-class) | Reads a formula: named numbers, lists, tables and keys combined by operators of standard precedence and by functions, as the rules of a design code or an accounting policy write them (docs/FORMULAS.md). |
+| [`FormulaParseResult`](#formulaparseresult-class) | The result of reading a formula: its tree and the names it uses, or the first error. |
+| [`FormulaPower`](#formulapower-class) | A power: the exponent drawn smaller and raised after the base; also the power of ten of a number written `1e6`. |
+| [`FormulaPrinter`](#formulaprinter-class) | Writes the tree of a formula back as text in canonical form, as text in the notation of mathematics, or as a layout to draw (docs/FORMULAS.md §3). |
+| [`FormulaRoot`](#formularoot-class) | A square root: the radical sign with a bar over what is under it. |
+| [`FormulaRow`](#formularow-class) | Pieces of a drawn formula side by side, read from left to right: `a + b` is a row of three. |
+| [`FormulaSyntax`](#formulasyntax-class) | What the text of a formula may call beyond numbers, names and operators: the functions it allows. |
+| [`FormulaValueText`](#formulavaluetext-class) | A value written in place of a name when a formula is printed with its values (`FormulaNotation.ValueOf`). |
 | [`FunctionCall`](#functioncall-class) | A function with its arguments: `sin(30)`, `log(2,16)`, `Σ(x+1,1,5)`. |
 | [`LatexPrinter`](#latexprinter-class) | Writes a syntax tree as LaTeX math, for copying and exporting. |
 | [`LinearPrinter`](#linearprinter-class) | Writes a syntax tree as Canonical Linear Syntax. |
@@ -1787,6 +1983,10 @@ tree back as linear text (`LinearPrinter`) or LaTeX (`LatexPrinter`). The spelli
 |-------|-------------|
 | [`BinaryOperator`](#binaryoperator-enum) | An operator between two operands, with its priority level on the reference calculator (manual p. 168; 1 binds tightest). |
 | [`CalculatorApp`](#calculatorapp-enum) | The calculator application an expression is entered in. |
+| [`FormulaAtomKind`](#formulaatomkind-enum) | What a piece of text of a `FormulaLayout` is, so that a drawing sets each kind its own way: a symbol in italics, a function name upright. |
+| [`FormulaErrorCode`](#formulaerrorcode-enum) | Why the text of a formula cannot be read (docs/FORMULAS.md §2). |
+| [`FormulaNameRole`](#formulanamerole-enum) | What a name stands for in a formula, which decides what it is bound to when the formula is evaluated; also what an argument of a `FormulaFunction` must be. |
+| [`FormulaOperator`](#formulaoperator-enum) | The binary operators of a formula (docs/FORMULAS.md §1). |
 | [`NumberBase`](#numberbase-enum) | The base a Base-N prefix gives to the literal after it (`d10`, `h10`, `b10`, `o10`). |
 | [`PostfixOperator`](#postfixoperator-enum) | An operator written after its operand. |
 | [`RelationOperator`](#relationoperator-enum) | A relational operator in a Verify expression. Relations bind looser than every other operator. |
@@ -1799,6 +1999,7 @@ tree back as linear text (`LinearPrinter`) or LaTeX (`LatexPrinter`). The spelli
 | Struct | Description |
 |-------|-------------|
 | [`ExpressionLexer`](#expressionlexer-struct) | Splits Canonical Linear Syntax into tokens, without allocating. |
+| [`FormulaDiagnostic`](#formuladiagnostic-struct) | Why the text of a formula cannot be read, and where. |
 | [`SourceSpan`](#sourcespan-struct) | A range of characters in the text that was parsed. |
 | [`SyntaxContext`](#syntaxcontext-struct) | The circumstances an expression is read in. |
 | [`SyntaxDiagnostic`](#syntaxdiagnostic-struct) | The first error found in an expression, and where it is. |
@@ -1908,6 +2109,453 @@ Parsing never throws for bad input: it stops at the first error and reports it w
 
 - **`Parse(string text, SyntaxContext context, SyntaxVocabulary? vocabulary = null)`** *(static)* → `ParseResult`
   Parses an expression.
+
+---
+
+### `FormulaAtom` Class
+
+A piece of text of a drawn formula: a symbol, a number, an operator, a function name, a separator or a value.
+
+```csharp
+public sealed class FormulaAtom : FormulaLayout
+```
+
+#### Properties
+
+- **`Text`** (`string`): Gets the text, as `FormulaPrinter.PrintMath` writes it.
+- **`Kind`** (`FormulaAtomKind`): Gets what the text is.
+
+---
+
+### `FormulaBinary` Class
+
+Two operands and the operator between them: `a+b`, `M/(b*h0^2)`.
+
+```csharp
+public sealed class FormulaBinary : FormulaNode
+```
+
+#### Properties
+
+- **`Operator`** (`FormulaOperator`): Gets the operator.
+- **`Left`** (`FormulaNode`): Gets the left operand; the base of a power.
+- **`Right`** (`FormulaNode`): Gets the right operand; the exponent of a power.
+- **`OperatorSpan`** (`SourceSpan`): Gets where the operator is written, which is where an error of the operation is reported.
+
+---
+
+### `FormulaCall` Class
+
+A function and its arguments: `max(a, b)`, `sqrt(x)`, `sum(L)`, `table(T, k)`.
+
+```csharp
+public sealed class FormulaCall : FormulaNode
+```
+
+#### Remarks
+
+The parser checks the count of the arguments and their roles against the function: an argument of `sum` or `table` is a `FormulaName` of role `FormulaNameRole.List`, `FormulaNameRole.Table` or `FormulaNameRole.Key`.
+
+#### Properties
+
+- **`Function`** (`FormulaFunction`): Gets the function.
+- **`Arguments`** (`ImmutableArray<FormulaNode>`): Gets the arguments, as many as the function takes.
+
+---
+
+### `FormulaFence` Class
+
+Brackets as tall as what they hold: the parentheses the author wrote, those of a function's arguments, the bars of an absolute value.
+
+```csharp
+public sealed class FormulaFence : FormulaLayout
+```
+
+#### Properties
+
+- **`Open`** (`string`): Gets the opening bracket: `(` or `|`.
+- **`Inner`** (`FormulaLayout`): Gets what the brackets hold.
+- **`Close`** (`string`): Gets the closing bracket: `)` or `|`.
+
+---
+
+### `FormulaFraction` Class
+
+A quotient drawn as a fraction: the numerator over a bar over the denominator.
+
+```csharp
+public sealed class FormulaFraction : FormulaLayout
+```
+
+#### Remarks
+
+A quotient inside an exponent stays on one line, `x^(3/4)` being x with 3/4 raised, as a stacked fraction that small would not read: there it is a `FormulaRow` with a `/`.
+
+#### Properties
+
+- **`Numerator`** (`FormulaLayout`): Gets what is above the bar.
+- **`Denominator`** (`FormulaLayout`): Gets what is under the bar.
+
+---
+
+### `FormulaFunction` Class
+
+A function a formula may call: its name, how many arguments it takes and what each of them must be.
+
+```csharp
+public sealed class FormulaFunction
+```
+
+#### Remarks
+
+The set is closed: the engine evaluates every one of these functions, and a `FormulaSyntax` chooses which of them a text may call. The names are lower case, as spreadsheets and programming languages write them. `log` is the common logarithm, base 10, as on the calculator and in design codes, and `ln` the natural one. The angles of `sin`, `cos` and `tan`, and the results of `asin`, `acos` and `atan`, are in radians, as in every programming language: a formula has no angle setting to depend on.
+
+`sum` and `table` take names rather than expressions: `sum(L)` adds up the list bound to `L`, and `table(T, k)` is the row of the table bound to `T` whose key is the text bound to `k`.
+
+#### Properties
+
+- **`Abs`** (`FormulaFunction`, static): Gets `abs(x)`, the absolute value, printed `|x|`.
+- **`Sqrt`** (`FormulaFunction`, static): Gets `sqrt(x)`, the square root, printed `√(x)`.
+- **`Min`** (`FormulaFunction`, static): Gets `min(a, b, …)`, the least of two or more numbers.
+- **`Max`** (`FormulaFunction`, static): Gets `max(a, b, …)`, the greatest of two or more numbers.
+- **`Floor`** (`FormulaFunction`, static): Gets `floor(x)`, the greatest integer not above x.
+- **`Ceiling`** (`FormulaFunction`, static): Gets `ceil(x)`, the least integer not below x.
+- **`Sum`** (`FormulaFunction`, static): Gets `sum(L)`, the sum of the list bound to `L`, printed `Σ L`.
+- **`Table`** (`FormulaFunction`, static): Gets `table(T, k)`, the row of the table bound to `T` whose key is the text bound to `k`.
+- **`Exp`** (`FormulaFunction`, static): Gets `exp(x)`, e raised to x.
+- **`Ln`** (`FormulaFunction`, static): Gets `ln(x)`, the natural logarithm.
+- **`Log`** (`FormulaFunction`, static): Gets `log(x)`, the common logarithm, base 10.
+- **`Sin`** (`FormulaFunction`, static): Gets `sin(x)`, the sine of an angle in radians.
+- **`Cos`** (`FormulaFunction`, static): Gets `cos(x)`, the cosine of an angle in radians.
+- **`Tan`** (`FormulaFunction`, static): Gets `tan(x)`, the tangent of an angle in radians.
+- **`Asin`** (`FormulaFunction`, static): Gets `asin(x)`, the arcsine, in radians.
+- **`Acos`** (`FormulaFunction`, static): Gets `acos(x)`, the arccosine, in radians.
+- **`Atan`** (`FormulaFunction`, static): Gets `atan(x)`, the arctangent, in radians.
+- **`Name`** (`string`): Gets the name a formula calls the function by.
+- **`MinimumArguments`** (`int`): Gets the fewest arguments the function takes: two for `min`, `max` and `table`, one otherwise.
+- **`MaximumArguments`** (`int`): Gets the most arguments the function takes: `int.MaxValue`, no limit, for `min` and `max`.
+
+#### Methods
+
+- **`ArgumentRole(int index)`** → `FormulaNameRole`
+  Returns what the argument at an index must be: a number, or the name of a list, a table or a key.
+
+---
+
+### `FormulaGroup` Class
+
+Parentheses the author wrote: `(a+b)`.
+
+```csharp
+public sealed class FormulaGroup : FormulaNode
+```
+
+#### Remarks
+
+They are kept, needed or not, because a formula is printed for an engineer to check against the standard it comes from, as its author wrote it: `k*(a*b)/c` is not printed `k*a*b/c`.
+
+#### Properties
+
+- **`Inner`** (`FormulaNode`): Gets what the parentheses hold.
+
+---
+
+### `FormulaLayout` Class
+
+A formula as it is drawn, written by `FormulaPrinter.Layout`: rows of text, fractions, powers, roots and fences, the way a standard typesets it.
+
+```csharp
+public abstract class FormulaLayout
+```
+
+#### Remarks
+
+The layout says what goes where and leaves fonts, sizes and lines to the program that draws it. It is built from the same tree that is evaluated, so a drawing can never show a formula other than the one calculated, and its text is word for word what `FormulaPrinter.PrintMath` writes, except where the drawing makes a sign unneeded: a quotient is a `FormulaFraction` without its `/`, and the parentheses written around a whole numerator, denominator, exponent or root are dropped, being drawn already.
+
+The set of layouts is closed - `FormulaAtom`, `FormulaRow`, `FormulaFraction`, `FormulaPower`, `FormulaRoot` and `FormulaFence` - so a `switch` over them is complete.
+
+---
+
+### `FormulaName` Class
+
+A name in a formula: a number it is evaluated with, or the list, the table or the key a function argument names.
+
+```csharp
+public sealed class FormulaName : FormulaNode
+```
+
+#### Properties
+
+- **`Name`** (`string`): Gets the name as written, in Unicode normalization form C: `h0`, `γ_f`, `A′s`.
+- **`Role`** (`FormulaNameRole`): Gets what the name stands for, which decides what it must be bound to.
+
+---
+
+### `FormulaNegation` Class
+
+A minus sign before an operand: `-x`, and `-x^2`, which is `-(x^2)`.
+
+```csharp
+public sealed class FormulaNegation : FormulaNode
+```
+
+#### Properties
+
+- **`Operand`** (`FormulaNode`): Gets what is negated.
+
+---
+
+### `FormulaNode` Class
+
+A node of the immutable tree of a formula.
+
+```csharp
+public abstract class FormulaNode
+```
+
+#### Remarks
+
+The set of node types is closed - `FormulaNumber`, `FormulaName`, `FormulaGroup`, `FormulaNegation`, `FormulaBinary` and `FormulaCall` - so a `switch` over them is complete, and a tree is only ever read from text by `FormulaParser`: it keeps the parentheses the author wrote (`FormulaGroup`), which is why it prints back to text that reads as the same tree, and to the same text whatever the spacing and the spelling of the operators were. Numbers stay text: their value is the engine's business (docs/PRECISION.md §3).
+
+`ToString` returns the formula in canonical form, as `FormulaPrinter.Print` writes it.
+
+#### Properties
+
+- **`Span`** (`SourceSpan`): Gets where the node is in the text it was read from.
+
+---
+
+### `FormulaNotation` Class
+
+What `FormulaPrinter.PrintMath` and `FormulaPrinter.Layout` cannot know from the tree: how each name and each written number reads, what separates the arguments of a function, and, for a formula printed with its values, the value that stands in place of each name.
+
+```csharp
+public class FormulaNotation
+```
+
+#### Remarks
+
+The tree knows a name as it was written, `gamma_f`, and a number as text, `1000`. A rule pack knows that the name reads `γf` on a calculation sheet and a locale that the number reads `1 000`, and that a comma is its decimal mark, which makes `; ` the separator of arguments. A notation says so by overriding these members; `FormulaNotation.Default` writes every name and number as written and separates arguments with `, `.
+
+A formula is printed with its values, as a calculation is shown to be checked, by a notation that returns a value for a name: `ValueOf`, `ValuesOf` and `RowOf`. The printer writes a negative value in parentheses wherever it stands next to an operator, `10 − (−5)`, and a name it gets no value for as a symbol. The engine's notation of bound values is `FormulaValueNotation`, in Barbatos.Pallas.Engine.
+
+#### Properties
+
+- **`Default`** (`FormulaNotation`, static): Gets the notation that writes every name and number as written, and separates arguments with `, `.
+- **`ArgumentSeparator`** (`string`, virtual): Gets the text between two arguments of a function: `, `; `; ` where a comma is the decimal mark.
+
+#### Methods
+
+- **`Symbol(FormulaName name)`** *(virtual)* → `string`
+  Returns how a name used as a number or as a list reads: by default the name as written.
+- **`Table(FormulaName table, FormulaName key)`** *(virtual)* → `string`
+  Returns how a row of a table, `table(T, k)`, reads: by default `T[k]`.
+- **`Number(FormulaNumber number)`** *(virtual)* → `string`
+  Returns how the digits of a number written in a formula read, without its power of ten: by default `FormulaNumber.Significand`, with the decimals it was written with. The printer writes the power of ten itself: `1e6` as 10⁶, and `2.5e3` as these digits × 10³.
+- **`ValueOf(FormulaName name)`** *(virtual)* → `FormulaValueText?`
+  Returns the value to write in place of a name used as a number, or `null` to write its symbol.
+- **`ValuesOf(FormulaName list)`** *(virtual)* → `IReadOnlyList<FormulaValueText>?`
+  Returns the values to write in place of the sum of a list, `sum(L)`, or `null` to write `Σ L`.
+- **`RowOf(FormulaName table, FormulaName key)`** *(virtual)* → `FormulaValueText?`
+  Returns the value to write in place of a row of a table, or `null` to write its symbol.
+
+---
+
+### `FormulaNumber` Class
+
+A number as written in a formula: `12`, `0.50`, `1e6`, `2.5E-3`.
+
+```csharp
+public sealed class FormulaNumber : FormulaNode
+```
+
+#### Remarks
+
+A printed formula writes a number with the decimals it was written with, `0.50` as `0.50`, because the decimals an engineer writes say how precise a coefficient is; the canonical form keeps them for the same reason.
+
+#### Properties
+
+- **`Text`** (`string`): Gets the number as written: `007.50e+03`.
+- **`Significand`** (`string`): Gets the digits before the power of ten, without leading zeros: `7.50` for `007.50e+03`.
+- **`FractionDigits`** (`int`): Gets how many digits follow the decimal point: 2 for `7.50`, 0 for `12`.
+- **`Exponent`** (`int?`): Gets the power of ten written after `e`, or `null`: 3 for `7.50e+03`, −3 for `2.5E-3`.
+
+---
+
+### `FormulaParser` Class
+
+Reads a formula: named numbers, lists, tables and keys combined by operators of standard precedence and by functions, as the rules of a design code or an accounting policy write them (docs/FORMULAS.md).
+
+```csharp
+public static class FormulaParser
+```
+
+#### Remarks
+
+The calculator's language, Canonical Linear Syntax, reads `2a` as a product and `6÷2(1+2)` by the calculator's priorities, and its variables are single letters. A formula of a design rule is read as the standard it comes from prints it, and a reading that differs from its author's is a wrong result, so a formula has names of any length, no implicit multiplication and the precedence of mathematics:
+
+```text
+expression := term (("+" | "-") term)*
+term       := unary (("*" | "/") unary)*
+unary      := "-" unary | power                     -x^2 is -(x^2)
+power      := primary ("^" unary)?                  a^b^c is a^(b^c), 2^-1 is 2^(-1)
+primary    := number | name | call | "(" expression ")"
+call       := function "(" argument ("," argument)* ")"
+```
+
+`×`, `·` and `⋅` are read as `*`, `÷` as `/` and `−` (U+2212) as `-`. A name is a letter or `_`, followed by letters, digits, `_`, subscript digits, combining marks and primes: any letter of Unicode, so a name is written as the standard prints it, `γ_f`, `h₀`, `x̄`, `A′s`. A number has digits on both sides of its decimal point, which is `.`, and may be followed by a power of ten, `2.5e-3`. Names and function names are case-sensitive.
+
+Reading never throws for bad text: it stops at the first error and reports it with its span.
+
+#### Fields
+
+- **`MaxDepth`** = `256` (`int`, const): The most levels the tree of a formula may have; a deeper formula is `FormulaErrorCode.TooDeep`. A tree is printed and evaluated by recursion, so its depth is bounded on every platform rather than by the thread's stack: 256 levels hold parentheses nested far beyond any design formula and a chain of 255 operators, where a longer sum is `sum` of a list.
+
+#### Methods
+
+- **`Parse(string text, FormulaSyntax? syntax = null)`** *(static)* → `FormulaParseResult`
+  Reads a formula, after normalizing its text to Unicode form C; `syntax` says which functions it may call, `FormulaSyntax.Standard` when omitted.
+
+---
+
+### `FormulaParseResult` Class
+
+The result of reading a formula: its tree and the names it uses, or the first error.
+
+```csharp
+public sealed class FormulaParseResult
+```
+
+#### Properties
+
+- **`Text`** (`string`): Gets the text that was read, after Unicode normalization; spans index into it.
+- **`Root`** (`FormulaNode?`): Gets the tree, or `null` when the text could not be read.
+- **`Diagnostic`** (`FormulaDiagnostic?`): Gets the first error, or `null` when the text was read.
+- **`Succeeded`** (`bool`): Gets a value indicating whether `FormulaParseResult.Root` holds a tree.
+- **`Numbers`** (`ImmutableArray<string>`): Gets the names the formula uses as numbers, each once, in the order they first appear. What a rule pack checks a formula against: each must be an input, a constant or an earlier result.
+- **`Lists`** (`ImmutableArray<string>`): Gets the names the formula uses as lists, inside `sum`, each once, in the order they first appear.
+- **`Tables`** (`ImmutableArray<string>`): Gets the names the formula uses as tables, inside `table`, each once, in the order they first appear.
+- **`Keys`** (`ImmutableArray<string>`): Gets the names the formula uses as keys, inside `table`, each once, in the order they first appear.
+
+---
+
+### `FormulaPower` Class
+
+A power: the exponent drawn smaller and raised after the base; also the power of ten of a number written `1e6`.
+
+```csharp
+public sealed class FormulaPower : FormulaLayout
+```
+
+#### Properties
+
+- **`Base`** (`FormulaLayout`): Gets the base.
+- **`Exponent`** (`FormulaLayout`): Gets the exponent.
+
+---
+
+### `FormulaPrinter` Class
+
+Writes the tree of a formula back as text in canonical form, as text in the notation of mathematics, or as a layout to draw (docs/FORMULAS.md §3).
+
+```csharp
+public static class FormulaPrinter
+```
+
+#### Remarks
+
+The three come from the one tree that is evaluated, so what is printed or drawn is always what is calculated. The parentheses the author wrote are kept, needed or not, because a formula is printed for an engineer to check against the standard it comes from, and a number keeps the decimals it was written with.
+
+Printing never throws for a tree: every tree comes from `FormulaParser`, whose depth limit keeps the recursion of the printers within any thread's stack.
+
+#### Methods
+
+- **`Print(FormulaNode formula)`** *(static)* → `string`
+  Writes a formula in canonical form: `M/(b*h0^2)`. One text per tree, whatever the spacing and the spelling of the operators: `a × b` and `a*b` are both `a*b`, while `(a*b)` keeps its parentheses. Numbers are written as their significand and power of ten, `007.50E+03` as `7.50e3`. The text reads back as the same tree, so it can stand for the formula where a change of the formula must be told from a change of its spacing: a fingerprint, a stored copy, a comparison.
+- **`PrintMath(FormulaNode formula, FormulaNotation? notation = null)`** *(static)* → `string`
+  Writes a formula in the notation of mathematics: `M / (b × h0²)`, `√(a)`, `|x|`, `10⁶`. `×` for a product, `/` for a quotient, `−` for a difference and a sign, a whole power raised as a superscript (`h0²`, `x⁻¹`) and any other with `^`, `√(…)` for `sqrt`, bars for `abs`, `Σ L` for `sum(L)`, and the other functions by name: `max(a, b)`. A number written `1e6` reads 10⁶, and `2.5e3` 2.5 × 10³.
+- **`Layout(FormulaNode formula, FormulaNotation? notation = null)`** *(static)* → `FormulaLayout`
+  Lays a formula out to be drawn: quotients as fractions, powers raised, roots under their sign. The words are those of `PrintMath`, except where drawing makes a sign unneeded: a quotient is a `FormulaFraction`, a power a `FormulaPower`, a square root a `FormulaRoot`, and the parentheses written around a whole numerator, denominator, exponent, root or absolute value are dropped. A quotient inside an exponent stays on one line.
+
+---
+
+### `FormulaRoot` Class
+
+A square root: the radical sign with a bar over what is under it.
+
+```csharp
+public sealed class FormulaRoot : FormulaLayout
+```
+
+#### Properties
+
+- **`Radicand`** (`FormulaLayout`): Gets what is under the root.
+
+---
+
+### `FormulaRow` Class
+
+Pieces of a drawn formula side by side, read from left to right: `a + b` is a row of three.
+
+```csharp
+public sealed class FormulaRow : FormulaLayout
+```
+
+#### Remarks
+
+A row holds at least two pieces and never another row: rows are merged, so `a × b × c` is one row of five.
+
+#### Properties
+
+- **`Items`** (`ImmutableArray<FormulaLayout>`): Gets the pieces, from left to right.
+
+---
+
+### `FormulaSyntax` Class
+
+What the text of a formula may call beyond numbers, names and operators: the functions it allows.
+
+```csharp
+public sealed class FormulaSyntax
+```
+
+#### Remarks
+
+A rule pack or a form allows a set of functions and refuses any other, so that a formula reviewed by an engineer calls nothing they did not expect to find in it. `FormulaSyntax.Standard` allows every `FormulaFunction`; a syntax of one's own allows fewer. Where it is called, a function the syntax does not allow is an `FormulaErrorCode.UnknownFunction`; anywhere else its name is a name like any other.
+
+#### Constructors
+
+- **`FormulaSyntax(IEnumerable<FormulaFunction> functions)`**
+  Initializes a syntax that allows a set of functions; a function listed twice is allowed once.
+
+#### Properties
+
+- **`Standard`** (`FormulaSyntax`, static): Gets the syntax that allows every function.
+- **`Functions`** (`ImmutableArray<FormulaFunction>`): Gets the functions a formula may call, in the order they were given.
+
+---
+
+### `FormulaValueText` Class
+
+A value written in place of a name when a formula is printed with its values (`FormulaNotation.ValueOf`).
+
+```csharp
+public sealed class FormulaValueText
+```
+
+#### Remarks
+
+The sign is given apart from the text because the printer puts a negative value in parentheses next to an operator, `10 − (−5)`, whichever way the text writes a minus sign.
+
+#### Constructors
+
+- **`FormulaValueText(string text, bool isNegative)`**
+  Initializes a value as text.
+
+#### Properties
+
+- **`Text`** (`string`): Gets the value as it is to be read; also what `ToString` returns.
+- **`IsNegative`** (`bool`): Gets a value indicating whether the value is below zero.
 
 ---
 
@@ -2338,6 +2986,86 @@ The application changes how text is read. In Base-N, `b10` is binary 10 and `A`-
 
 ---
 
+### `FormulaAtomKind` Enum
+
+What a piece of text of a `FormulaLayout` is, so that a drawing sets each kind its own way: a symbol in italics, a function name upright.
+
+```csharp
+public enum FormulaAtomKind
+```
+
+#### Fields
+
+- **`Symbol`** (`0`): The symbol of a name, or of a row of a table: `h0`, `γf`, `T[k]`.
+- **`Number`** (`1`): A number written in the formula, or the 10 and the power of a power of ten.
+- **`Operator`** (`2`): An operator with the spaces around it, `×` between two spaces, or a sign: `−`, `Σ`, the `/` of a raised quotient.
+- **`Word`** (`3`): The name of a function written as a word: `max`, `ln`, `sin`.
+- **`Separator`** (`4`): The text between two arguments of a function: a comma and a space.
+- **`Value`** (`5`): A value written in place of a name, when the formula is drawn with its values.
+
+---
+
+### `FormulaErrorCode` Enum
+
+Why the text of a formula cannot be read (docs/FORMULAS.md §2).
+
+```csharp
+public enum FormulaErrorCode
+```
+
+#### Fields
+
+- **`Empty`** (`0`): The text is empty or white space.
+- **`UnexpectedCharacter`** (`1`): A character has no place in a formula: a comparison such as `<` or `=`, a `;`, a `$`.
+- **`MissingOperand`** (`2`): A number, a name or a `(` is missing: `a+`, `*b`, `()`, `max(a,)`.
+- **`MissingOperator`** (`3`): Two operands stand side by side: `2a`, `2(a+b)`, `(a)(b)`, `a b`. A formula has no implicit multiplication: the product is written with `*`.
+- **`InvalidNumber`** (`4`): A number is not written as one: `1.`, `.5`, `1.2.3`, `1e`, `1e+`, or a power of ten beyond the range of `int`.
+- **`MissingClosingParenthesis`** (`5`): A `(` is not closed before the text ends.
+- **`UnmatchedClosingParenthesis`** (`6`): A `)` closes nothing.
+- **`MisplacedComma`** (`7`): A `,` outside the arguments of a function, as in `0,5`: the decimal mark of a formula is `.`.
+- **`UnknownFunction`** (`8`): A name followed by `(` is not a function the syntax allows: `foo(x)`, or `k(a+b)` written for `k*(a+b)`.
+- **`FunctionNotCalled`** (`9`): The name of a function stands without its arguments: `sqrt`.
+- **`WrongArgumentCount`** (`10`): A function is given too few or too many arguments: `sqrt(a,b)`, `max(a)`.
+- **`NameExpected`** (`11`): An argument that names a list, a table or a key is anything but a name: `sum(L+1)`, `sum(2)`.
+- **`TooDeep`** (`12`): The tree of the formula would be deeper than `FormulaParser.MaxDepth` levels: parentheses, signs and powers nested that deep, or a chain of that many operators.
+
+---
+
+### `FormulaNameRole` Enum
+
+What a name stands for in a formula, which decides what it is bound to when the formula is evaluated; also what an argument of a `FormulaFunction` must be.
+
+```csharp
+public enum FormulaNameRole
+```
+
+#### Fields
+
+- **`Number`** (`0`): A number: `h0` in `M/(b*h0^2)`. An argument of this role is any expression.
+- **`List`** (`1`): A list of numbers, which `sum` adds up: `L` in `sum(L)`.
+- **`Table`** (`2`): A table of numbers by key, which `table` reads a row of: `T` in `table(T, k)`.
+- **`Key`** (`3`): A key, the text that picks the row of a table: `k` in `table(T, k)`.
+
+---
+
+### `FormulaOperator` Enum
+
+The binary operators of a formula (docs/FORMULAS.md §1).
+
+```csharp
+public enum FormulaOperator
+```
+
+#### Fields
+
+- **`Add`** (`0`): `+`.
+- **`Subtract`** (`1`): `-`, also written `−` (U+2212).
+- **`Multiply`** (`2`): `*`, also written `×`, `·` or `⋅`.
+- **`Divide`** (`3`): `/`, also written `÷`.
+- **`Power`** (`4`): `^`, right-associative and binding tighter than a sign: `-x^2` is `-(x^2)`.
+
+---
+
 ### `NumberBase` Enum
 
 The base a Base-N prefix gives to the literal after it (`d10`, `h10`, `b10`, `o10`).
@@ -2514,6 +3242,26 @@ The text should already be in Unicode normalization form C; `ExpressionParser` t
 
 - **`Next()`** → `Token`
   Reads the next token.
+
+---
+
+### `FormulaDiagnostic` Struct
+
+Why the text of a formula cannot be read, and where.
+
+```csharp
+public readonly struct FormulaDiagnostic : IEquatable<FormulaDiagnostic>
+```
+
+#### Constructors
+
+- **`FormulaDiagnostic(FormulaErrorCode Code, SourceSpan Span)`**
+  Why the text of a formula cannot be read, and where.
+
+#### Properties
+
+- **`Code`** (`FormulaErrorCode`, init): What is wrong.
+- **`Span`** (`SourceSpan`, init): Where: the character, the token or the construct at fault, or an empty span at the end when the text ends too soon.
 
 ---
 

@@ -1,6 +1,6 @@
 # Barbatos.Pallas.Engine
 
-The Barbatos.Pallas calculation engine: binding, a function and constant plugin registry, compiled evaluation, calculator memory and sessions, result formatting, calculus, Verify, Base-N, matrices, vectors, statistics, distributions, equations, inequalities and ratios.
+The Barbatos.Pallas calculation engine: binding, a function and constant plugin registry, compiled evaluation, calculator memory and sessions, result formatting, calculus, Verify, Base-N, matrices, vectors, statistics, distributions, equations, inequalities and ratios, and the formulas of design codes, calculated by the same precision rule.
 
 > **Status: 1.0.** The API below is tested on .NET 8, 9 and 10, and it follows semantic versioning: an incompatible
 > change waits for 2.0.
@@ -13,9 +13,9 @@ dotnet add package Barbatos.Pallas.Engine
 
 The package has no dependencies. It carries the libraries the engine is built on, each an assembly and a namespace of
 its own, whose public types can be used directly: `Barbatos.Pallas.Expressions` (the lexer, the parser and the linear
-and LaTeX printers), `Barbatos.Pallas.Numerics`, `Barbatos.Pallas.LinearAlgebra`, `Barbatos.Pallas.Statistics` and
-`Barbatos.Pallas.Solvers`. The reference data - CODATA constants, NIST unit conversions, CIAAW atomic weights - the
-spreadsheet and function graphing come with
+and LaTeX printers, and the reader and printers of formulas), `Barbatos.Pallas.Numerics`,
+`Barbatos.Pallas.LinearAlgebra`, `Barbatos.Pallas.Statistics` and `Barbatos.Pallas.Solvers`. The reference data -
+CODATA constants, NIST unit conversions, CIAAW atomic weights - the spreadsheet and function graphing come with
 [Barbatos.Pallas.DependencyInjection](https://www.nuget.org/packages/Barbatos.Pallas.DependencyInjection), which
 depends on this package.
 
@@ -257,6 +257,34 @@ sheet.Evaluate("A2+7").Display.Text;                         // "9"
 sheet.Evaluate("Sum(A1:A4)").Display.Text;                   // "10"
 sheet.Ans;                                                   // still 0: Evaluate stores nothing
 ```
+
+## Formulas
+
+The formulas of a design code or a calculation sheet - `M / (b × h₀²)`, `max(ρ, ρ_min)` - are not calculator input:
+their names are the symbols a standard prints, and `FormulaParser` of Barbatos.Pallas.Expressions reads them with the
+precedence of mathematics and no implicit multiplication
+([docs/FORMULAS.md](https://github.com/Barbatos-Labs/Barbatos.Pallas/blob/main/docs/FORMULAS.md)).
+`FormulaEvaluator` calculates one with the values bound to its names, by the arithmetic of the line: decimal input
+stays decimal, a function on `double` gives 15 significant digits, and an error is a value with its kind and span.
+
+```csharp
+using Barbatos.Pallas.Expressions;
+
+FormulaNode formula = FormulaParser.Parse("M / (b * h0^2)").Root!;
+FormulaBindings values = new FormulaBindings().Number("M", 60m).Number("b", 0.22m).Number("h0", 0.36m);
+
+FormulaEvaluator.Evaluate(formula, values).Value.ToDecimal();     // 2104.3771043771043771043771044, from decimals
+FormulaPrinter.PrintMath(formula, new FormulaValueNotation(values, NumberFormat.Norm1));
+                                                                  // "60 / (0.22 × 0.36²)", as a check shows it
+
+FormulaResult failed = FormulaEvaluator.Evaluate(FormulaParser.Parse("M / (b - b)").Root!, values);
+failed.Error!.Value.Kind;                                         // FormulaErrorKind.DivisionByZero
+failed.Error!.Value.Span;                                         // (2, 1), the division
+```
+
+`sum(L)` adds up a list and `table(T, k)` reads the row of a table that a key picks (`FormulaBindings.List`, `Table`
+and `Key`); a `double` is bound as `Value.FromDouble(x)`, where the precision rule applies. Two powers differ from the
+line: `0^0` is 1, and a negative number has a real power only for a whole exponent.
 
 ## Plugins and data
 

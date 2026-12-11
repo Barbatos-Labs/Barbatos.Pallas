@@ -18,9 +18,13 @@
     <ProjectReference Include="..\..\src\core\Barbatos.Pallas.Engine\Barbatos.Pallas.Engine.csproj" />
   </ItemGroup>
 
-  <!-- The generators of Phase 2 produce the trees an application can hold; the engine evaluates the same trees. -->
+  <!--
+    The generators of Phase 2 produce the trees an application can hold, and those of the formula language the texts an
+    author writes; the engine evaluates the same trees and formulas.
+  -->
   <ItemGroup>
     <Compile Include="..\Barbatos.Pallas.Expressions.Tests\Support\SyntaxTrees.cs" Link="Support\SyntaxTrees.cs" />
+    <Compile Include="..\Barbatos.Pallas.Expressions.Tests\Support\FormulaTexts.cs" Link="Support\FormulaTexts.cs" />
   </ItemGroup>
 
 </Project>

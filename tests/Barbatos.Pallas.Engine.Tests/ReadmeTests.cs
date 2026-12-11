@@ -215,6 +215,23 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void Formulas()
+    {
+        FormulaNode formula = FormulaParser.Parse("M / (b * h0^2)").Root!;
+        FormulaBindings values = new FormulaBindings().Number("M", 60m).Number("b", 0.22m).Number("h0", 0.36m);
+
+        FormulaEvaluator.Evaluate(formula, values).Value.ToDecimal().Should().Be(2104.3771043771043771043771044m);
+        FormulaPrinter.PrintMath(formula, new FormulaValueNotation(values, NumberFormat.Norm1)).Should().Be("60 / (0.22 × 0.36²)");
+
+        FormulaResult failed = FormulaEvaluator.Evaluate(FormulaParser.Parse("M / (b - b)").Root!, values);
+        failed.Error!.Value.Kind.Should().Be(FormulaErrorKind.DivisionByZero);
+        failed.Error!.Value.Span.Should().Be(new SourceSpan(2, 1));
+
+        FormulaEvaluator.Evaluate(FormulaParser.Parse("0^0").Root!, values).Value.ToDecimal().Should().Be(1m);
+        FormulaEvaluator.Evaluate(FormulaParser.Parse("(-8)^(1/3)").Root!, values).Error!.Value.Kind.Should().Be(FormulaErrorKind.OutOfDomain);
+    }
+
+    [Fact]
     public void APluginFunctionAsWrittenInTheReadme()
     {
         PallasEngine engine = PallasEngineBuilder.CreateDefault().AddFunction(new BeamDeflection()).Build();

@@ -421,6 +421,18 @@ defined unit (the 15 °C calorie) uses its tabulated value.
 - π and e are `double.Pi` and `double.E`. There is no `decimal` π: an expression containing π is irrational, so its
   result is `double` and 15 digits anyway.
 
+**Formulas** ([FORMULAS.md](FORMULAS.md)).
+- A formula of a design code is calculated by `ValueMath` and `Operations`, the arithmetic of the line, so every rule
+  above holds for it: written numbers and `decimal` values stay `decimal` through + − × ÷ and whole powers, exact
+  while the result fits (a quotient such as 1/3 rounds at `decimal`'s last digit, §4), `sum` adds a list from an exact
+  zero, and a function on `double` gives 15 significant digits. A `double` the application binds
+  enters through `Value.FromDouble`, where the rule is applied in plain sight.
+- A formula has no settings: its range is the `Extended` profile's (§10) and its angles are radians.
+- A difference of two results of functions that share most of their digits keeps fewer digits than `double` would, as
+  the chain through π above does: `sqrt(x^2+1)-x` at x = 10⁷ is 0 where it is 5.0×10⁻⁸. That is the accuracy of §1,
+  measured and kept (11 Dec 2026): a formula is written without such a difference, `1/(sqrt(x^2+1)+x)`, which keeps
+  15 digits (FORMULAS.md §4.5).
+
 ## 9. Equality and Verify
 
 - **Exact values compare exactly.** Two `decimal` values that never went through `double` are equal only if they are
@@ -447,7 +459,7 @@ One engine, two presentations. A profile changes limits and formatting, never ho
 | Equation and Inequality | 2 to 4 unknowns, degree 2 to 4 | The same: the calculator names four unknowns, and the exact factoring is designed for those degrees |
 | Fraction, surd and π forms | The calculator's display bounds | Wider bounds |
 | `2036162` → Prime Factor | `2 × (1018081)` | `2 × 1009²` |
-| Used by | The conformance suite; users who want "exactly like the calculator" | Engineering and accounting work |
+| Used by | The conformance suite; users who want "exactly like the calculator" | Engineering and accounting work; every formula (FORMULAS.md) |
 
 ## 11. Budgets and honest failure
 
@@ -457,6 +469,8 @@ Every long operation takes a `CancellationToken` and an `EngineBudget { MaxItera
   rounded answer.
 - Parser nesting depth is bounded. `StackOverflowException` cannot be caught in .NET and would kill the host
   process, so deep nesting is a Stack ERROR instead.
+- A formula has no loop, and its tree is at most 256 levels deep (`FormulaParser.MaxDepth`, `TooDeep` beyond): its
+  work is bounded by its size and by the lists it adds up, and it needs no budget (FORMULAS.md §4.2).
 
 ## 12. How accuracy is tested
 
