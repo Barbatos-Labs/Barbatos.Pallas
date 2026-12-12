@@ -63,6 +63,14 @@ internal sealed class FormulaMathWriter
 
     private void Node(FormulaNode node, bool inside)
     {
+        // A part already calculated is written as its value (FormulaNotation.ResultOf).
+        FormulaValueText? result = _notation.ResultOf(node);
+        if (result is not null)
+        {
+            Value(result, inside);
+            return;
+        }
+
         switch (node)
         {
             case FormulaNumber number:

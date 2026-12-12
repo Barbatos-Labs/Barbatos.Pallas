@@ -35,8 +35,10 @@ memory and history. A calculation is a `Calculation` - its `Value`, its error as
 The applications beyond Calculate are methods of the session (Distribution, Equation, Inequality, Ratio, Math
 Box) or values it holds (Matrix, Vector, Statistics). `CompiledExpression` calculates one expression at many x,
 and `IMathFunction` adds a function of one's own. `FormulaEvaluator` calculates a formula read by `FormulaParser`
-with the values of its names (`FormulaBindings`), by the same precision rule, and `FormulaValueNotation` prints it
-with those values (docs/FORMULAS.md).
+with the values of its names (`FormulaBindings`), by the same precision rule, `FormulaValueNotation` prints it
+with those values, `FormulaEvaluator.Trace` keeps each of its steps (`FormulaTrace`, `FormulaStep`) for
+`FormulaStepNotation` to print it reduced stage by stage, and `FormulaDimensions` checks its dimension from the units
+of its names (`UnitDimensions`, `QuantityDimension`) (docs/FORMULAS.md).
 
 ### Classes
 
@@ -56,7 +58,11 @@ with those values (docs/FORMULAS.md).
 | [`EvaluationContext`](#evaluationcontext-class) | What a function may know about the calculation it is evaluated in. |
 | [`FormattedResult`](#formattedresult-class-record) | A result as the calculator displays it. |
 | [`FormulaBindings`](#formulabindings-class) | The values a formula is evaluated with: numbers, lists that `sum` adds up, and the tables and keys that `table` reads a row of. |
+| [`FormulaDimensions`](#formuladimensions-class) | Checks the dimension of a formula read by `FormulaParser` from the dimensions of its names: that it adds only like quantities, and that it has the dimension its unit says (docs/FORMULAS.md §5). |
 | [`FormulaEvaluator`](#formulaevaluator-class) | Evaluates a formula read by `FormulaParser` with the values bound to its names, under the precision rule of the engine (docs/FORMULAS.md §4). |
+| [`FormulaStep`](#formulastep-class) | One step of the calculation of a formula: an operation and the value it gave (`FormulaEvaluator.Trace`). |
+| [`FormulaStepNotation`](#formulastepnotation-class) | A `FormulaNotation` that writes the values of steps of a calculation in place of the parts they calculate, as a calculation sheet reduces a long formula: `1 − √(1 − 2 × 0.183)` becomes `1 − √(0.634)` with the steps of stage 2 and below, and `1 − 0.796` with those of stage 3. |
+| [`FormulaTrace`](#formulatrace-class) | The calculation of a formula step by step (`FormulaEvaluator.Trace`): its result, and the value of every operation on the way to it. |
 | [`FormulaValueNotation`](#formulavaluenotation-class) | A `FormulaNotation` that writes the values of `FormulaBindings` in place of the names they are bound to, as a calculation is shown to be checked: `M / (b × h0²)` becomes `60 / (0.22 × 0.36²)`. |
 | [`FunctionSignature`](#functionsignature-class) | The name, arity and availability of a plugin function. |
 | [`InequalitySolution`](#inequalitysolution-class) | What `CalculatorSession.SolveInequality` found for a polynomial inequality (manual pp. 124-125). |
@@ -78,6 +84,7 @@ with those values (docs/FORMULAS.md).
 | [`SolutionInterval`](#solutioninterval-class) | One stretch of the numbers that satisfy an inequality, as the calculator writes it: `x≤-3`, `1≤x` or `-3<x<1` (manual pp. 124-125). |
 | [`StatisticsData`](#statisticsdata-class) | The data of the Statistics application: x values, or (x, y) pairs, with a frequency for each row when the Frequency setting is on (manual pp. 79-83). |
 | [`UnitConversion`](#unitconversion-class) | A unit conversion command, such as `cm▶in`: the result is `(value + OffsetBefore) × Multiplier ÷ Divisor + OffsetAfter`. |
+| [`UnitDimensions`](#unitdimensions-class) | Reads the dimension of a unit written as standards and calculation sheets write it: `kN·m/m`, `mm²`, `kN/m³`, `J/(kg·K)`, `s·m^(-3/4)`. |
 | [`UnitSet`](#unitset-class) | A set of unit conversion commands, such as those of NIST SP 811. |
 | [`VectorValue`](#vectorvalue-class) | An immutable vector of real values, as the Vector application holds in VctA-VctD and VctAns (manual pp. 139-145). |
 
@@ -95,6 +102,7 @@ with those values (docs/FORMULAS.md).
 | [`DistributionKind`](#distributionkind-enum) | The calculation types of the Distribution application (manual p. 96). |
 | [`ExtremumKind`](#extremumkind-enum) | Which extremum of a polynomial a `PolynomialExtremum` is (manual p. 117). |
 | [`FormatTarget`](#formattarget-enum) | The conversions of the FORMAT menu (manual pp. 42-50). |
+| [`FormulaDimensionErrorKind`](#formuladimensionerrorkind-enum) | Why a formula has no dimension, or not the one expected of it (docs/FORMULAS.md §5). |
 | [`FormulaErrorKind`](#formulaerrorkind-enum) | Why a formula gives no value (docs/FORMULAS.md §4). |
 | [`FractionResult`](#fractionresult-enum) | The Fraction Result setting (manual p. 24). |
 | [`InputOutput`](#inputoutput-enum) | The Input/Output setting (manual p. 22). Input is always Canonical Linear Syntax in the engine; the setting decides the forms a result may be displayed in. |
@@ -125,10 +133,13 @@ with those values (docs/FORMULAS.md).
 | [`CalcError`](#calcerror-struct) | An error of a calculation: what went wrong and where. |
 | [`CellAddress`](#celladdress-struct) | One cell of the Spreadsheet application, by column and row (manual pp. 100-101). |
 | [`EvalResult`](#evalresult-struct) | The outcome of evaluating one operation or function: a value, or a calculator error. |
+| [`FormulaDimensionError`](#formuladimensionerror-struct) | Why a formula has no dimension, or not the one expected of it, and where in its text. |
+| [`FormulaDimensionResult`](#formuladimensionresult-struct) | The outcome of checking the dimension of a formula: its dimension, or the error that stopped the check. |
 | [`FormulaError`](#formulaerror-struct) | Why a formula gives no value, and where in its text. |
 | [`FormulaResult`](#formularesult-struct) | The outcome of evaluating a formula: a value, or the error that stopped it. |
 | [`IntegralEstimate`](#integralestimate-struct) | The error estimate of one numerical integration in a calculation (invariant I7 of docs/PRECISION.md). |
 | [`NumberFormat`](#numberformat-struct) | The Number Format setting (manual p. 23): Norm 1, Norm 2, Fix 0-9 or Sci 1-10. |
+| [`QuantityDimension`](#quantitydimension-struct) | The dimension of a quantity: the powers of the seven base quantities of the International System of Units - length L, mass M, time T, electric current I, thermodynamic temperature Θ, amount of substance N and luminous intensity J. |
 | [`ScaledDecimal`](#scaleddecimal-struct) | A number written as a `Decimal` mantissa times a power of ten, so reference data keeps every published digit without `Double`. |
 | [`Value`](#value-struct) | A calculator value: a real number held as `Decimal` or `Double`, a complex number, a 32-bit Base-N integer, or a matrix or vector of real numbers. |
 
@@ -545,6 +556,31 @@ A name is found as the parser reads it: case-sensitive, after Unicode normalizat
 
 ---
 
+### `FormulaDimensions` Class
+
+Checks the dimension of a formula read by `FormulaParser` from the dimensions of its names: that it adds only like quantities, and that it has the dimension its unit says (docs/FORMULAS.md §5).
+
+```csharp
+public static class FormulaDimensions
+```
+
+#### Remarks
+
+A check of dimensions finds what no test of values does: a formula that adds a length to an area gives a number for every input, and a wrong one. It needs no values, so an application can check every formula it has when it loads them, from the units it keeps beside them (`UnitDimensions`). It stops at the first error, operands from left to right, as evaluation does.
+
+A written number is a pure number, except where the formulas of design codes write a quantity in numbers alone: in a sum, a difference, or among the arguments of `min` and `max`, a part written in numbers alone is in the unit of the quantity beside it - `h - 30` takes 30 mm from a depth in mm, `max(0, N)` compares a force with no force - and a whole formula written in numbers alone has the dimension expected of it: a cover of `25` is 25 mm. Without the exception the check would flag the formulas of every code; with it, it cannot see that a 30 written in metres was meant in millimetres, which is a matter of scale, as kN against N is.
+
+An exponent is a pure number, and a quantity with a dimension is raised only to a power written in numbers alone, evaluated and read as a fraction of denominator 16 or less: `h^2`, `sqrt(A)`, `H^(3/4)`. The function that gives the dimension of a name is asked for that of a list `sum` adds up and of a table `table` reads a row of; a key, which picks the row, has none.
+
+#### Methods
+
+- **`Check(FormulaNode formula, Func<string, QuantityDimension?> dimensionOf)`** *(static)* → `FormulaDimensionResult`
+  Finds the dimension of a formula, from the dimension of each name it uses as a number, a list or a table - `null` for a name whose dimension is not known, often `UnitDimensions.TryParse` of the unit kept beside the name. A formula written in numbers alone is a pure number.
+- **`Check(FormulaNode formula, Func<string, QuantityDimension?> dimensionOf, QuantityDimension expected)`** *(static)* → `FormulaDimensionResult`
+  Checks that a formula has the dimension expected of it, the dimension of its unit: the result is that dimension, or why the formula has none or another (`FormulaDimensionErrorKind.Mismatch` for another). A formula written in numbers alone has the expected dimension.
+
+---
+
 ### `FormulaEvaluator` Class
 
 Evaluates a formula read by `FormulaParser` with the values bound to its names, under the precision rule of the engine (docs/FORMULAS.md §4).
@@ -567,6 +603,96 @@ Evaluation stops at the first error, operands from left to right, and returns it
 
 - **`Evaluate(FormulaNode formula, FormulaBindings bindings)`** *(static)* → `FormulaResult`
   Evaluates a formula: the `FormulaParseResult.Root` of a text that was read, with the values of the names it uses.
+- **`Trace(FormulaNode formula, FormulaBindings bindings)`** *(static)* → `FormulaTrace`
+  Evaluates a formula step by step, keeping the value of every operation on the way to its result: the same calculation
+  as `Evaluate`'s, operation for operation, for a calculation sheet to show a long formula in stages
+  (`FormulaStepNotation`).
+
+---
+
+### `FormulaStep` Class
+
+One step of the calculation of a formula: an operation and the value it gave (`FormulaEvaluator.Trace`).
+
+```csharp
+public sealed class FormulaStep
+```
+
+#### Remarks
+
+A step is an operation the calculation does: an arithmetic operation, a function - `sum` included, which adds a list up -, or the sign of something calculated, `−(a + b)`. What is written as a value is not a step: a number, a name, a row of a table, which is looked up as a name is, and the sign of one of them, `−5` or `−M`.
+
+`FormulaStep.Stage` orders the steps as a calculation sheet reduces a formula, the innermost first: in `1 - sqrt(1 - 2*am)`, `2*am` is at stage 1, `1 - 2*am` at stage 2, the root at stage 3 and the whole formula at stage 4. `FormulaStepNotation` writes the steps of the stages it is given as their values.
+
+#### Properties
+
+- **`Node`** (`FormulaNode`): Gets the operation: a `FormulaBinary`, a `FormulaCall` or a `FormulaNegation`.
+- **`Value`** (`Value`): Gets the value the operation gave, as the calculation holds it: not rounded for the text of a step.
+- **`Stage`** (`int`): Gets the stage of the reduction at which the operation is written as its value: 1 for an operation on values alone - numbers, names, rows of tables -, and otherwise one more than the latest stage of its operands. A sign takes the stage of what it signs.
+
+---
+
+### `FormulaStepNotation` Class
+
+A `FormulaNotation` that writes the values of steps of a calculation in place of the parts they calculate, as a calculation sheet reduces a long formula: `1 − √(1 − 2 × 0.183)` becomes `1 − √(0.634)` with the steps of stage 2 and below, and `1 − 0.796` with those of stage 3.
+
+```csharp
+public sealed class FormulaStepNotation : FormulaNotation
+```
+
+#### Remarks
+
+The steps come from `FormulaEvaluator.Trace`, and the notation is given those to write, usually every step up to a stage: `trace.Steps.Where(step => step.Stage <= stage)`. Everything else - how names and numbers read, the values of names - is the notation it is given, a `FormulaValueNotation` for a formula printed with its values.
+
+A step is written as the value the calculation holds, in the format given, and the next stage is calculated from that value, not from its text: a checker who recalculates from rounded text may differ in the last digit shown, as on any calculation sheet. The parentheses around a part are part of it, and go with it: `(a + b) × c` becomes `5 × c`.
+
+#### Constructors
+
+- **`FormulaStepNotation(IEnumerable<FormulaStep> steps, NumberFormat format, FormulaNotation? notation = null)`**
+  Initializes a notation that writes each step in a number format of the calculator, `NumberFormat.Fix(int)` or `NumberFormat.Norm1`; a negative value is written with the sign the printer writes, `−` (U+2212).
+- **`FormulaStepNotation(IEnumerable<FormulaStep> steps, Func<FormulaStep, string> format, FormulaNotation? notation = null)`**
+  Initializes a notation that writes each step as a function says; the step tells what it calculates, and at what stage.
+
+#### Properties
+
+- **`ArgumentSeparator`** (`string`, override): Gets the separator of the notation it was given.
+
+#### Methods
+
+- **`Symbol(FormulaName name)`** *(override)* → `string`
+  Returns how a name reads in the notation it was given.
+- **`Table(FormulaName table, FormulaName key)`** *(override)* → `string`
+  Returns how a row of a table reads in the notation it was given.
+- **`Number(FormulaNumber number)`** *(override)* → `string`
+  Returns how a written number reads in the notation it was given.
+- **`ValueOf(FormulaName name)`** *(override)* → `FormulaValueText?`
+  Returns the value the notation it was given writes in place of a name.
+- **`ValuesOf(FormulaName list)`** *(override)* → `IReadOnlyList<FormulaValueText>?`
+  Returns the values the notation it was given writes in place of the sum of a list.
+- **`RowOf(FormulaName table, FormulaName key)`** *(override)* → `FormulaValueText?`
+  Returns the value the notation it was given writes in place of a row of a table.
+- **`ResultOf(FormulaNode part)`** *(override)* → `FormulaValueText?`
+  Returns the value of the step that calculates a part, written by the format - the parentheses of a group being those of the part they hold -, or what the notation it was given returns when no step given calculates it.
+
+---
+
+### `FormulaTrace` Class
+
+The calculation of a formula step by step (`FormulaEvaluator.Trace`): its result, and the value of every operation on the way to it.
+
+```csharp
+public sealed class FormulaTrace
+```
+
+#### Remarks
+
+A calculation sheet shows a long formula reduced in stages, so that a checker follows it with a pocket calculator: the formula, its values, then the values of its innermost operations, then of those around them, then the result. `FormulaTrace.Steps` are those values and `FormulaTrace.Stages` how many stages there are; `FormulaStepNotation` prints the formula at any of them.
+
+#### Properties
+
+- **`Result`** (`FormulaResult`): Gets the result, the same as `FormulaEvaluator.Evaluate` gives.
+- **`Steps`** (`ImmutableArray<FormulaStep>`): Gets the operations calculated, in the order they were: operands from left to right, each operation after its operands, and so the whole formula last. When the calculation fails, those calculated before the error.
+- **`Stages`** (`int`): Gets the latest stage among the steps: that of the whole formula when it gave a value, and 0 when it has no operation to calculate - a number, a name, a row of a table or the sign of one.
 
 ---
 
@@ -1110,6 +1236,37 @@ A multiplier and a divisor rather than one factor keep exact definitions exact. 
 
 ---
 
+### `UnitDimensions` Class
+
+Reads the dimension of a unit written as standards and calculation sheets write it: `kN·m/m`, `mm²`, `kN/m³`, `J/(kg·K)`, `s·m^(-3/4)`.
+
+```csharp
+public sealed class UnitDimensions
+```
+
+#### Remarks
+
+`UnitDimensions.SI` reads the units of the International System with their prefixes from quecto to quetta, the units accepted for use with it (min, h, d, °, ′, ″, ha, L, t, Da, eV), and bar, % and ‰. A unit is a product of symbols joined by `·`, `⋅`, `*`, `.` or a space, each with a power written in superscript (`m²`, `s⁻¹`) or after a caret (`m^2`, `m^-1`, `m^(3/4)`), then at most one solidus and one symbol or a product in parentheses: `W/(m·K)`, as ISO 80000-1 writes it, and never `W/m/K` or `W/m·K`, which could mean two things. `1` and `-` are the unit of a pure number, and `1/s` is a reciprocal.
+
+An application adds the symbols of its own practice with `UnitDimensions.With(string, QuantityDimension)`: `T` for the tonne-force of older Vietnamese and Russian documents, where the SI reads the tesla, or `g` for an acceleration counted in multiples of g_n, where the SI reads the gram. A symbol it adds is read whole, before those of the SI, and takes no prefix; a prefix is read only before a symbol of the SI, so `kg` remains the kilogram when `g` has been given another meaning.
+
+Only the dimension is read, never the scale: kN and N, mm and m have one dimension, because a formula of a design code writes its conversions as numbers, `/ 1e6`, that no check of units can tell from a coefficient. Text is compared after Unicode normalization form C, so the ohm sign reads as the Greek capital omega that the SI writes.
+
+#### Properties
+
+- **`SI`** (`UnitDimensions`, static): Gets the units of the International System with their prefixes, the units accepted for use with it, bar, % and ‰.
+
+#### Methods
+
+- **`With(string symbol, QuantityDimension dimension)`** → `UnitDimensions`
+  Gives a symbol a dimension of the application's own, read whole and before the symbols of the SI: new units, these left as they are. A symbol holds no digit, space, separator, solidus, caret, parenthesis or superscript, and is not `-`; another is an `ArgumentException`.
+- **`With(string symbol, string unit)`** → `UnitDimensions`
+  Gives a symbol the dimension of a unit these units read: `With("T", "kN")`. A unit they do not read is an `ArgumentException`.
+- **`TryParse(string unit, out QuantityDimension dimension)`** → `bool`
+  Reads the dimension of a unit: `true` if the unit is written as these units read it and every symbol in it is known; otherwise `dimension` is `QuantityDimension.None`.
+
+---
+
 ### `UnitSet` Class
 
 A set of unit conversion commands, such as those of NIST SP 811.
@@ -1337,6 +1494,25 @@ public enum FormatTarget
 - **`MixedFraction`** (`7`): Mixed fraction: `3⌟1⌟4`.
 - **`Engineering`** (`8`): Engineering notation, with an exponent that is a multiple of 3.
 - **`Sexagesimal`** (`9`): Degrees, minutes and seconds.
+
+---
+
+### `FormulaDimensionErrorKind` Enum
+
+Why a formula has no dimension, or not the one expected of it (docs/FORMULAS.md §5).
+
+```csharp
+public enum FormulaDimensionErrorKind
+```
+
+#### Fields
+
+- **`UnknownDimension`** (`0`): A name whose dimension the application does not give: the function that gives dimensions returned `null`.
+- **`Unlike`** (`1`): Two quantities of different dimensions added, subtracted, or compared by `min` or `max`: a depth plus an area, `h + A_s`.
+- **`NotDimensionless`** (`2`): A quantity with a dimension where only a pure number has a meaning: an exponent, `2^h`, or the argument of `exp`, `ln`, `log` or a trigonometric function, `ln(h)`.
+- **`VariableExponent`** (`3`): A quantity with a dimension raised to an exponent calculated from names, `h^n`: its dimension depends on a value the check does not know.
+- **`IrregularExponent`** (`4`): A quantity with a dimension raised to an exponent that is not a fraction of denominator 16 or less, `h^0.123`; or an exponent of a dimension beyond the range it holds, about ±1.28×10¹³.
+- **`Mismatch`** (`5`): The formula has a dimension, but not the one expected of it: a moment where the unit says a force.
 
 ---
 
@@ -1743,6 +1919,49 @@ Errors are returned rather than thrown, so a plugin function reports a Math ERRO
 
 ---
 
+### `FormulaDimensionError` Struct
+
+Why a formula has no dimension, or not the one expected of it, and where in its text.
+
+```csharp
+public readonly struct FormulaDimensionError : IEquatable<FormulaDimensionError>
+```
+
+#### Constructors
+
+- **`FormulaDimensionError(FormulaDimensionErrorKind Kind, SourceSpan Span, QuantityDimension Found, QuantityDimension Expected, string? Name = null)`**
+  Why a formula has no dimension, or not the one expected of it, and where in its text.
+
+#### Properties
+
+- **`Kind`** (`FormulaDimensionErrorKind`, init): What went wrong.
+- **`Span`** (`SourceSpan`, init): Where: the name of `FormulaDimensionErrorKind.UnknownDimension`; the term or the argument that differs from those before it, for `FormulaDimensionErrorKind.Unlike`; the exponent or the argument with a dimension, for `FormulaDimensionErrorKind.NotDimensionless`; the exponent, or the argument of `sqrt`, for `FormulaDimensionErrorKind.VariableExponent` and `FormulaDimensionErrorKind.IrregularExponent`, and the operator of a product that leaves the range; the whole formula, for `FormulaDimensionErrorKind.Mismatch`.
+- **`Found`** (`QuantityDimension`, init): The dimension found: of the term or argument that differs, of the exponent or argument with a dimension, of the quantity raised to a power, or of the formula; `QuantityDimension.None` for an unknown dimension and a product beyond the range.
+- **`Expected`** (`QuantityDimension`, init): The dimension it should have had: that of the terms or arguments before it, or the one expected of the formula; `QuantityDimension.None` otherwise.
+- **`Name`** (`string?`, init): The name whose dimension is unknown; otherwise `null`.
+
+---
+
+### `FormulaDimensionResult` Struct
+
+The outcome of checking the dimension of a formula: its dimension, or the error that stopped the check.
+
+```csharp
+public readonly struct FormulaDimensionResult : IEquatable<FormulaDimensionResult>
+```
+
+#### Remarks
+
+Errors are returned rather than thrown: a formula whose units disagree is a finding to report, not a fault.
+
+#### Properties
+
+- **`Dimension`** (`QuantityDimension`): Gets the dimension of the formula; meaningful only when `FormulaDimensionResult.Succeeded`.
+- **`Error`** (`FormulaDimensionError?`): Gets the error, or `null` when the formula has a dimension, and the one expected of it if one was.
+- **`Succeeded`** (`bool`): Gets a value indicating whether the formula has a dimension, and the one expected of it if one was.
+
+---
+
 ### `FormulaError` Struct
 
 Why a formula gives no value, and where in its text.
@@ -1826,6 +2045,52 @@ public readonly struct NumberFormat : IEquatable<NumberFormat>
   Returns Fix with the given number of decimal places.
 - **`Sci(int significantDigits)`** *(static)* → `NumberFormat`
   Returns Sci with the given number of significant digits.
+
+---
+
+### `QuantityDimension` Struct
+
+The dimension of a quantity: the powers of the seven base quantities of the International System of Units - length L, mass M, time T, electric current I, thermodynamic temperature Θ, amount of substance N and luminous intensity J.
+
+```csharp
+public readonly struct QuantityDimension : IEquatable<QuantityDimension>
+```
+
+#### Remarks
+
+A dimension is what a unit says of a quantity once its scale is set aside: a stress in MPa and a pressure in kPa are both L⁻¹·M·T⁻², and a moment in kN·m is L²·M·T⁻². `FormulaDimensions` uses it to tell whether a formula adds a length to an area, which no choice of units makes right (docs/FORMULAS.md §5).
+
+An exponent is a fraction, because a root halves it: the dimension of `sqrt(A)` for an area A is L, and that of `H^(3/4)` is L^(3/4). It is held as a whole number of 720720ths, 720720 being the least common multiple of 1 to 16, so every fraction of denominator up to 16 is exact and two dimensions compare by their numbers alone - without a type of rational numbers, which .NET does not have and Pallas does not add (docs/ARCHITECTURE.md §12, 17 Sep 2026).
+
+#### Properties
+
+- **`None`** (`QuantityDimension`, static): Gets the dimension of a pure number, a ratio or an angle: every exponent zero.
+- **`Length`** (`QuantityDimension`, static): Gets the dimension of length, L.
+- **`Mass`** (`QuantityDimension`, static): Gets the dimension of mass, M.
+- **`Time`** (`QuantityDimension`, static): Gets the dimension of time, T.
+- **`ElectricCurrent`** (`QuantityDimension`, static): Gets the dimension of electric current, I.
+- **`Temperature`** (`QuantityDimension`, static): Gets the dimension of thermodynamic temperature, Θ.
+- **`AmountOfSubstance`** (`QuantityDimension`, static): Gets the dimension of amount of substance, N.
+- **`LuminousIntensity`** (`QuantityDimension`, static): Gets the dimension of luminous intensity, J.
+- **`IsNone`** (`bool`): Gets a value indicating whether this is the dimension of a pure number.
+
+#### Methods
+
+- **`Multiply(QuantityDimension other)`** → `QuantityDimension`
+  The dimension of this quantity multiplied by another: the exponents added. An exponent beyond the range a dimension holds is an `OverflowException`, as for every operation here.
+- **`Divide(QuantityDimension other)`** → `QuantityDimension`
+  The dimension of this quantity divided by another: the exponents of the divisor subtracted.
+- **`Pow(int exponent)`** → `QuantityDimension`
+  The dimension of a whole power of this quantity: every exponent multiplied. `Length.Pow(4)` is the dimension of mm⁴.
+- **`ToString()`** *(override)* → `string`
+  Writes the dimension as ISO 80000-1 does, the base quantities in their order with their exponents: `L²·M·T⁻²` for a moment, `L^(3/4)` for a power of three quarters, `1` for a pure number.
+
+#### Operators
+
+- **`operator *(QuantityDimension left, QuantityDimension right)`** *(static)* → `QuantityDimension`
+  The dimension of a product: the exponents added.
+- **`operator /(QuantityDimension left, QuantityDimension right)`** *(static)* → `QuantityDimension`
+  The dimension of a quotient: the exponents of the divisor subtracted.
 
 ---
 
@@ -2327,7 +2592,7 @@ The set of node types is closed - `FormulaNumber`, `FormulaName`, `FormulaGroup`
 
 ### `FormulaNotation` Class
 
-What `FormulaPrinter.PrintMath` and `FormulaPrinter.Layout` cannot know from the tree: how each name and each written number reads, what separates the arguments of a function, and, for a formula printed with its values, the value that stands in place of each name.
+What `FormulaPrinter.PrintMath` and `FormulaPrinter.Layout` cannot know from the tree: how each name and each written number reads, what separates the arguments of a function, and, for a formula printed with its values, the value that stands in place of each name and of each part already calculated.
 
 ```csharp
 public class FormulaNotation
@@ -2338,6 +2603,8 @@ public class FormulaNotation
 The tree knows a name as it was written, `gamma_f`, and a number as text, `1000`. A rule pack knows that the name reads `γf` on a calculation sheet and a locale that the number reads `1 000`, and that a comma is its decimal mark, which makes `; ` the separator of arguments. A notation says so by overriding these members; `FormulaNotation.Default` writes every name and number as written and separates arguments with `, `.
 
 A formula is printed with its values, as a calculation is shown to be checked, by a notation that returns a value for a name: `ValueOf`, `ValuesOf` and `RowOf`. The printer writes a negative value in parentheses wherever it stands next to an operator, `10 − (−5)`, and a name it gets no value for as a symbol. The engine's notation of bound values is `FormulaValueNotation`, in Barbatos.Pallas.Engine.
+
+A formula is printed reduced, as a calculation sheet shows the stages of a long calculation, by a notation that returns a value for a part already calculated: `ResultOf`. The engine's notation of the steps of a calculation is `FormulaStepNotation`.
 
 #### Properties
 
@@ -2358,6 +2625,8 @@ A formula is printed with its values, as a calculation is shown to be checked, b
   Returns the values to write in place of the sum of a list, `sum(L)`, or `null` to write `Σ L`.
 - **`RowOf(FormulaName table, FormulaName key)`** *(virtual)* → `FormulaValueText?`
   Returns the value to write in place of a row of a table, or `null` to write its symbol.
+- **`ResultOf(FormulaNode part)`** *(virtual)* → `FormulaValueText?`
+  Returns the value to write in place of a part of the formula that has been calculated - an operation, a call, a group, a name or a number, the whole formula included -, or `null` to write the part as it is. The printer asks for every part before writing it, from the whole formula down, so that a formula is printed reduced stage by stage, as a calculation sheet shows a long calculation: `1 − √(1 − 2 × 0.183)`, then `1 − √(1 − 0.366)`, then `1 − 0.796`. A value takes the place of the whole part, parentheses included, and is put in parentheses where it is negative next to an operator; a whole number raised as a superscript, `h0²`, is notation and is not asked for.
 
 ---
 

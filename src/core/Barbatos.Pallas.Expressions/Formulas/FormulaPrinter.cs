@@ -45,7 +45,7 @@ public static class FormulaPrinter
 
     /// <summary>Writes a formula in the notation of mathematics: <c>M / (b × h0²)</c>, <c>√(a)</c>, <c>|x|</c>, <c>10⁶</c>.</summary>
     /// <param name="formula">The formula.</param>
-    /// <param name="notation">How names and numbers read, and the values written in place of names; <see cref="FormulaNotation.Default"/> when omitted.</param>
+    /// <param name="notation">How names and numbers read, and the values written in place of names and of parts already calculated; <see cref="FormulaNotation.Default"/> when omitted.</param>
     /// <returns>The text.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="formula"/> is <see langword="null"/>.</exception>
     /// <remarks>
@@ -62,7 +62,7 @@ public static class FormulaPrinter
 
     /// <summary>Lays a formula out to be drawn: quotients as fractions, powers raised, roots under their sign.</summary>
     /// <param name="formula">The formula.</param>
-    /// <param name="notation">How names and numbers read, and the values written in place of names; <see cref="FormulaNotation.Default"/> when omitted.</param>
+    /// <param name="notation">How names and numbers read, and the values written in place of names and of parts already calculated; <see cref="FormulaNotation.Default"/> when omitted.</param>
     /// <returns>The layout.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="formula"/> is <see langword="null"/>.</exception>
     /// <remarks>

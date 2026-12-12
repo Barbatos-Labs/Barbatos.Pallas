@@ -8,7 +8,7 @@ namespace Barbatos.Pallas.Expressions;
 /// <summary>
 /// What <see cref="FormulaPrinter.PrintMath"/> and <see cref="FormulaPrinter.Layout"/> cannot know from the tree: how each
 /// name and each written number reads, what separates the arguments of a function, and, for a formula printed with its
-/// values, the value that stands in place of each name.
+/// values, the value that stands in place of each name and of each part already calculated.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,6 +22,11 @@ namespace Barbatos.Pallas.Expressions;
 /// a name: <see cref="ValueOf"/>, <see cref="ValuesOf"/> and <see cref="RowOf"/>. The printer writes a negative value in
 /// parentheses wherever it stands next to an operator, <c>10 − (−5)</c>, and a name it gets no value for as a symbol. The
 /// engine's notation of bound values is <c>FormulaValueNotation</c>, in Barbatos.Pallas.Engine.
+/// </para>
+/// <para>
+/// A formula is printed reduced, as a calculation sheet shows the stages of a long calculation, by a notation that returns
+/// a value for a part already calculated: <see cref="ResultOf"/>. The engine's notation of the steps of a calculation is
+/// <c>FormulaStepNotation</c>.
 /// </para>
 /// </remarks>
 public class FormulaNotation
@@ -99,6 +104,26 @@ public class FormulaNotation
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(key);
+        return null;
+    }
+
+    /// <summary>
+    /// Returns the value to write in place of a part of the formula that has been calculated, or <see langword="null"/> to
+    /// write the part as it is.
+    /// </summary>
+    /// <param name="part">A part of the formula, the whole formula included: an operation, a call, a group, a name or a number.</param>
+    /// <returns>The value as text; by default <see langword="null"/>.</returns>
+    /// <remarks>
+    /// The printer asks for every part before writing it, from the whole formula down, so that a formula is printed
+    /// reduced stage by stage, as a calculation sheet shows a long calculation: <c>1 − √(1 − 2 × 0.183)</c>, then
+    /// <c>1 − √(1 − 0.366)</c>, then <c>1 − 0.796</c>. A value takes the place of the whole part, parentheses included,
+    /// and is put in parentheses where it is negative next to an operator, as the value of a name is. A whole number raised
+    /// as a superscript, <c>h0²</c>, is notation and is not asked for. The engine's notation of the steps of a calculation
+    /// is <c>FormulaStepNotation</c>, in Barbatos.Pallas.Engine.
+    /// </remarks>
+    public virtual FormulaValueText? ResultOf(FormulaNode part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
         return null;
     }
 }

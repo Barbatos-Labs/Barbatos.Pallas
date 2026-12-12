@@ -80,6 +80,26 @@ public sealed class FormulaPrinterTests
         { "c+a", "c + 2" },
     };
 
+    // A part the notation has a value for is written as that value, parentheses included, and fenced where it is negative
+    // next to an operator; a whole exponent stays a superscript.
+    public static TheoryData<string, string> Reduced => new()
+    {
+        { "(a+b)*c", "5 × c" },
+        { "c*(a-b)", "c × (−1)" },
+        { "c-(a-b)", "c − (−1)" },
+        { "a-b", "−1" },
+        { "max(a-b, c)", "max(−1, c)" },
+        { "(a-b)^2", "(−1)²" },
+        { "x^(a-b)", "x^(−1)" },
+        { "-(a-b)", "−(−1)" },
+        { "c*-(a+b)", "c × (−5)" },
+        { "sqrt(x)+1", "3 + 1" },
+        { "sqrt((a-b))", "√(−1)" },
+        { "abs(a-b)", "|−1|" },
+        { "(x*y)+1", "(6) + 1" },
+        { "x^2*y", "x² × y" },
+    };
+
     public static TheoryData<string, string> Layouts => new()
     {
         { "a", "Symbol(a)" },
@@ -119,6 +139,16 @@ public sealed class FormulaPrinterTests
         { "a/b", "Fraction[Value(2) | Value(−3)]" },
     };
 
+    public static TheoryData<string, string> ReducedLayouts => new()
+    {
+        { "(a+b)/c", "Fraction[Value(5) | Symbol(c)]" },
+        { "c*(a-b)", "Row[Symbol(c), Operator( × ), Fence[( Value(−1) )]]" },
+        { "x^(a-b)", "Power[Symbol(x) ^ Value(−1)]" },
+        { "(a-b)^2", "Power[Fence[( Value(−1) )] ^ Number(2)]" },
+        { "sqrt(x)", "Value(3)" },
+        { "(x*y)+1", "Row[Fence[( Value(6) )], Operator( + ), Number(1)]" },
+    };
+
     [Theory]
     [MemberData(nameof(Canonical))]
     public void Print_WritesOneTextPerTree(string text, string canonical)
@@ -143,6 +173,13 @@ public sealed class FormulaPrinterTests
         FormulaPrinter.PrintMath(FormulaParser.Parse(text).Root!, new Substitution()).Should().Be(expected);
     }
 
+    [Theory]
+    [MemberData(nameof(Reduced))]
+    public void PrintMath_WritesTheValuesANotationGives_InPlaceOfTheParts(string text, string expected)
+    {
+        FormulaPrinter.PrintMath(FormulaParser.Parse(text).Root!, new Reduction()).Should().Be(expected);
+    }
+
     [Fact]
     public void PrintMath_WritesNamesNumbersTablesAndSeparators_AsTheNotationSays()
     {
@@ -165,6 +202,13 @@ public sealed class FormulaPrinterTests
     public void Layout_DrawsTheValuesANotationGives(string text, string expected)
     {
         Dump(FormulaPrinter.Layout(FormulaParser.Parse(text).Root!, new Substitution())).Should().Be(expected);
+    }
+
+    [Theory]
+    [MemberData(nameof(ReducedLayouts))]
+    public void Layout_DrawsTheValuesANotationGives_InPlaceOfTheParts(string text, string expected)
+    {
+        Dump(FormulaPrinter.Layout(FormulaParser.Parse(text).Root!, new Reduction())).Should().Be(expected);
     }
 
     [Fact]
@@ -201,6 +245,8 @@ public sealed class FormulaPrinterTests
         notation.ValueOf(name).Should().BeNull();
         notation.ValuesOf(name).Should().BeNull();
         notation.RowOf(name, name).Should().BeNull();
+        notation.ResultOf(table).Should().BeNull();
+        notation.ResultOf(name).Should().BeNull();
     }
 
     [Fact]
@@ -217,6 +263,7 @@ public sealed class FormulaPrinterTests
         ((Action)(() => notation.ValuesOf(null!))).Should().Throw<ArgumentNullException>().WithParameterName("list");
         ((Action)(() => notation.RowOf(null!, name))).Should().Throw<ArgumentNullException>().WithParameterName("table");
         ((Action)(() => notation.RowOf(name, null!))).Should().Throw<ArgumentNullException>().WithParameterName("key");
+        ((Action)(() => notation.ResultOf(null!))).Should().Throw<ArgumentNullException>().WithParameterName("part");
     }
 
     [Fact]
@@ -238,8 +285,10 @@ public sealed class FormulaPrinterTests
             FormulaNode formula = FormulaParser.Parse(text).Root!;
             return FormulaPrinter.PrintMath(formula).Length > 0
                 && FormulaPrinter.PrintMath(formula, new Substitution()).Length > 0
+                && FormulaPrinter.PrintMath(formula, new OddParts()).Length > 0
                 && IsFlat(FormulaPrinter.Layout(formula))
-                && IsFlat(FormulaPrinter.Layout(formula, new Substitution()));
+                && IsFlat(FormulaPrinter.Layout(formula, new Substitution()))
+                && IsFlat(FormulaPrinter.Layout(formula, new OddParts()));
         }, iter: 1_000, print: text => $"\"{text}\"");
     }
 
@@ -326,6 +375,27 @@ public sealed class FormulaPrinterTests
         public override string Table(FormulaName table, FormulaName key) => table.Name + "(" + key.Name + ")";
 
         public override string Number(FormulaNumber number) => number.Significand.Replace('.', ',');
+    }
+
+    /// <summary>Values for some parts, known by their canonical text: a + b is 5 and a − b is −1, with or without parentheses.</summary>
+    private sealed class Reduction : FormulaNotation
+    {
+        public override FormulaValueText? ResultOf(FormulaNode part) => FormulaPrinter.Print(part) switch
+        {
+            "a+b" or "(a+b)" => new FormulaValueText("5", isNegative: false),
+            "a-b" or "(a-b)" => new FormulaValueText("−1", isNegative: true),
+            "-(a+b)" => new FormulaValueText("−5", isNegative: true),
+            "sqrt(x)" => new FormulaValueText("3", isNegative: false),
+            "x*y" => new FormulaValueText("6", isNegative: false),
+            _ => null,
+        };
+    }
+
+    /// <summary>A value of −1 for every part whose canonical text has an odd length: parts reduced anywhere in a tree.</summary>
+    private sealed class OddParts : FormulaNotation
+    {
+        public override FormulaValueText? ResultOf(FormulaNode part) =>
+            FormulaPrinter.Print(part).Length % 2 == 1 ? new FormulaValueText("−1", isNegative: true) : null;
     }
 
     /// <summary>Values for a, b, the lists L and E, and the tables T and N at k.</summary>

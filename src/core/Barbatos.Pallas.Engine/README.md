@@ -286,6 +286,40 @@ failed.Error!.Value.Span;                                         // (2, 1), the
 and `Key`); a `double` is bound as `Value.FromDouble(x)`, where the precision rule applies. Two powers differ from the
 line: `0^0` is 1, and a negative number has a real power only for a whole exponent.
 
+`FormulaDimensions` checks the units of a formula before any value is known, from the unit kept beside each name and
+read by `UnitDimensions`: a formula that adds a depth to an area, or gives a moment where its unit says a force, is an
+error with its span. A number written in a sum is in the unit beside it, as codes write `h - 30` for a cover of 30 mm.
+
+```csharp
+UnitDimensions units = UnitDimensions.SI.With("T", "kN");         // T is the tonne-force here, not the tesla
+Dictionary<string, string> unitOf = new() { ["M"] = "kN·m", ["b"] = "mm", ["h0"] = "mm", ["A_s"] = "mm²" };
+QuantityDimension? DimensionOf(string name) =>
+    unitOf.TryGetValue(name, out string? unit) && units.TryParse(unit, out QuantityDimension dimension) ? dimension : null;
+
+units.TryParse("MPa", out QuantityDimension stress);
+FormulaDimensions.Check(formula, DimensionOf, stress).Succeeded;  // true: kN·m / mm³ is a stress
+FormulaDimensionError unlike = FormulaDimensions.Check(FormulaParser.Parse("h0 - A_s").Root!, DimensionOf).Error!.Value;
+unlike.Kind;                                                      // FormulaDimensionErrorKind.Unlike
+unlike.Span;                                                      // (5, 3), the area
+unlike.Found.ToString();                                          // "L²", where "L" was expected
+```
+
+`FormulaEvaluator.Trace` keeps the value of every operation on the way to the result, with the stage at which a
+calculation sheet writes it, the innermost first, and `FormulaStepNotation` prints the formula at any stage, so that a
+checker can follow a long formula with a pocket calculator:
+
+```csharp
+FormulaNode xi = FormulaParser.Parse("1 - sqrt(1 - 2*am)").Root!;
+FormulaBindings moment = new FormulaBindings().Number("am", 0.183m);
+FormulaTrace trace = FormulaEvaluator.Trace(xi, moment);
+FormulaValueNotation substituted = new(moment, NumberFormat.Norm1);
+
+IEnumerable<string> stages = Enumerable.Range(0, trace.Stages).Select(stage => FormulaPrinter.PrintMath(xi,
+    new FormulaStepNotation(trace.Steps.Where(step => step.Stage <= stage), NumberFormat.Fix(3), substituted)));
+                                     // "1 − √(1 − 2 × 0.183)", "1 − √(1 − 0.366)", "1 − √(0.634)", "1 − 0.796"
+trace.Result.Value.ToDecimal();      // 0.203758830504225, from the root as calculated, not as written
+```
+
 ## Plugins and data
 
 Scientific constants, unit conversions and atomic weights come from data sets, such as those of

@@ -232,6 +232,40 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void Dimensions()
+    {
+        FormulaNode formula = FormulaParser.Parse("M / (b * h0^2)").Root!;
+        UnitDimensions units = UnitDimensions.SI.With("T", "kN");
+        Dictionary<string, string> unitOf = new() { ["M"] = "kN·m", ["b"] = "mm", ["h0"] = "mm", ["A_s"] = "mm²" };
+        QuantityDimension? DimensionOf(string name) =>
+            unitOf.TryGetValue(name, out string? unit) && units.TryParse(unit, out QuantityDimension dimension) ? dimension : null;
+
+        units.TryParse("MPa", out QuantityDimension stress).Should().BeTrue();
+        FormulaDimensions.Check(formula, DimensionOf, stress).Succeeded.Should().BeTrue();
+        FormulaDimensionError unlike = FormulaDimensions.Check(FormulaParser.Parse("h0 - A_s").Root!, DimensionOf).Error!.Value;
+        unlike.Kind.Should().Be(FormulaDimensionErrorKind.Unlike);
+        unlike.Span.Should().Be(new SourceSpan(5, 3));
+        unlike.Found.ToString().Should().Be("L²");
+        unlike.Expected.ToString().Should().Be("L");
+        units.TryParse("T/m²", out QuantityDimension pressure).Should().BeTrue();
+        pressure.Should().Be(stress);
+    }
+
+    [Fact]
+    public void Steps()
+    {
+        FormulaNode xi = FormulaParser.Parse("1 - sqrt(1 - 2*am)").Root!;
+        FormulaBindings moment = new FormulaBindings().Number("am", 0.183m);
+        FormulaTrace trace = FormulaEvaluator.Trace(xi, moment);
+        FormulaValueNotation substituted = new(moment, NumberFormat.Norm1);
+
+        IEnumerable<string> stages = Enumerable.Range(0, trace.Stages).Select(stage => FormulaPrinter.PrintMath(xi,
+            new FormulaStepNotation(trace.Steps.Where(step => step.Stage <= stage), NumberFormat.Fix(3), substituted)));
+        stages.Should().Equal("1 − √(1 − 2 × 0.183)", "1 − √(1 − 0.366)", "1 − √(0.634)", "1 − 0.796");
+        trace.Result.Value.ToDecimal().Should().Be(0.203758830504225m);
+    }
+
+    [Fact]
     public void APluginFunctionAsWrittenInTheReadme()
     {
         PallasEngine engine = PallasEngineBuilder.CreateDefault().AddFunction(new BeamDeflection()).Build();

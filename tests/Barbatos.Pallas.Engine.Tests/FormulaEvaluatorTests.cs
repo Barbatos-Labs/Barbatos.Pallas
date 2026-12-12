@@ -296,6 +296,58 @@ public sealed class FormulaEvaluatorTests
     }
 
     [Fact]
+    public void EvaluatingAgain_AllocatesNothing_OnceTheWrittenNumbersAreRead()
+    {
+        // A formula is calculated for every element of a model. A context per evaluation and each written number read
+        // from its text every time cost 208 to 840 bytes and up to half the time of an evaluation (11 Dec 2026).
+        FormulaNode formula = FormulaParser.Parse("0.5 * M * b * h0 * (1 + 0.15 * a / h0) + max(M/500, a/20, 15) - abs(-2.5e-3) + sum(L) * table(T, k)").Root!;
+        FormulaBindings bindings = Bindings();
+        FormulaResult first = FormulaEvaluator.Evaluate(formula, bindings);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        FormulaResult again = FormulaEvaluator.Evaluate(formula, bindings);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.Should().Be(0);
+        again.Should().Be(first);
+        again.Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
+    public void APowerOfALargeDecimal_IsMultipliedOut_WithNoSquareBeyondDecimal()
+    {
+        // A whole power was multiplied out with one square more than it needed, which overflowed decimal for a moment
+        // in N·mm: an exception caught, and fifteen times the time of x×x (11 Dec 2026). The product was right all along.
+        FormulaNode formula = FormulaParser.Parse("(M*1e6)^2 + (M*1e6)^3").Root!;
+        FormulaBindings bindings = Bindings();
+        FormulaEvaluator.Evaluate(formula, bindings);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        FormulaResult result = FormulaEvaluator.Evaluate(formula, bindings);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.Should().Be(0);
+        result.Value.Kind.Should().Be(ValueKind.DecimalReal);
+        result.Value.ToDecimal().Should().Be(216_000_003_600_000_000_000_000m);
+    }
+
+    [Fact]
+    public void EvaluationsOnManyThreadsAtOnce_GiveWhatOneThreadGives()
+    {
+        // The threads read the written numbers of new trees at once, and share the one context of every evaluation.
+        string[] texts = ["M/(b*h0^2)", "1 - sqrt(1 - 2*hundredth)", "max(M/500, a/20, 15)", "sum(L) * 0.5 + 1e-3", "sin(pi/6) + 0.25", "2^0.5 * 1.1"];
+        FormulaNode[] formulas = [.. texts.Select(text => FormulaParser.Parse(text).Root!)];
+        FormulaBindings bindings = Bindings();
+        FormulaResult[][] results = new FormulaResult[64][];
+
+        Parallel.For(0, results.Length, index => results[index] = [.. formulas.Select(formula => FormulaEvaluator.Evaluate(formula, bindings))]);
+        FormulaResult[] alone = [.. texts.Select(text => FormulaEvaluator.Evaluate(FormulaParser.Parse(text).Root!, bindings))];
+
+        results.Should().AllSatisfy(row => row.Should().Equal(alone));
+        alone.Should().AllSatisfy(result => result.Succeeded.Should().BeTrue());
+    }
+
+    [Fact]
     public void EveryFormula_GivesAValueOrAnErrorWithinItsText_AndTheSameOneTwice()
     {
         Gen<decimal> number = Gen.Select(Gen.Int[-100_000, 100_000], Gen.Int[0, 4], (units, scale) => new decimal(Math.Abs(units), 0, 0, units < 0, (byte)scale));

@@ -107,7 +107,8 @@ public sealed class FormulaValueNotation : FormulaNotation
         return rows.TryGetValue(text, out Value value) ? Text(table.Name, value) : null;
     }
 
-    private static string Signed(string text) => text.StartsWith('-') ? "−" + text[1..] : text;
+    /// <summary>A number's text with the sign the printer writes, <c>−</c> (U+2212), for the hyphen of a format.</summary>
+    internal static string Signed(string text) => text.StartsWith('-') ? "−" + text[1..] : text;
 
     private FormulaValueText Text(string name, Value value) => new(_format(name, value), FormulaComputation.IsNegative(value));
 }

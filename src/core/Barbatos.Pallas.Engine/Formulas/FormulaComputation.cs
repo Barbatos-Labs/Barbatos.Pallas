@@ -6,6 +6,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Barbatos.Pallas.Expressions;
 using Barbatos.Pallas.Numerics;
 
@@ -16,10 +17,25 @@ namespace Barbatos.Pallas.Engine;
 /// <see cref="ValueMath"/> and <see cref="Operations"/>, as the engine evaluates a line.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The engine reports a failed operation as a Math ERROR; a formula says which of its errors it is, from the operation
 /// and its operands, because a calculation sheet tells a division by zero from a root of a negative number.
+/// </para>
+/// <para>
+/// A traced computation also keeps each operation it calculated, with its value and its stage (<see cref="FormulaStep"/>):
+/// the stages of the operands are known when the operation is kept, since an operation is calculated after them.
+/// </para>
+/// <para>
+/// An evaluation allocates nothing once the written numbers of its formula have been read, but where it looks for an
+/// exact form, as the line does: the context is shared, a written number is read the first time it is calculated and
+/// kept with its tree, and the computation is a value on the stack. Measured on 11 Dec 2026, a context and its stopwatch
+/// per evaluation and a number read from its text each time cost 208 to 840 bytes and up to half the time of an
+/// evaluation: <c>max(H/500, c/20, 15)</c> went from 665 to 313 ns. What remains is the arithmetic and the lookup of
+/// each name, which a compiled form of the formula would not save, since names are bound for each calculation; and, for
+/// the square root of an exact decimal, the search for its exact form that the line makes too (about 2 µs).
+/// </para>
 /// </remarks>
-internal sealed class FormulaComputation
+internal readonly struct FormulaComputation
 {
     // A power of ten beyond this many places is read through double, rather than as digits moved that far.
     private const int LargestShift = 400;
@@ -28,23 +44,50 @@ internal sealed class FormulaComputation
 
     private static readonly CalculatorSettings Radians = CalculatorSettings.Initial with { AngleUnit = AngleUnit.Radian };
 
-    private readonly FormulaBindings _bindings;
-    private readonly EvaluationContext _context;
+    // One context serves every evaluation, on every thread: what a formula calculates only reads it - its profile, its
+    // settings, its application - and nothing a formula calculates iterates or integrates, which is what writes it.
+    private static readonly EvaluationContext Context = new(Catalog, CalculatorApp.Calculate, Radians, CalculatorProfile.Extended, EngineBudget.Default, Random.Shared, CancellationToken.None);
 
-    public FormulaComputation(FormulaBindings bindings)
+    // A written number is read once, the first time it is calculated, and its value is kept for as long as its tree is.
+    private static readonly ConditionalWeakTable<FormulaNumber, StrongBox<Value>> Numbers = [];
+
+    private readonly FormulaBindings _bindings;
+    private readonly StepRecord? _record;
+
+    public FormulaComputation(FormulaBindings bindings, bool traced = false)
     {
         _bindings = bindings;
-        _context = new EvaluationContext(Catalog, CalculatorApp.Calculate, Radians, CalculatorProfile.Extended, EngineBudget.Default, Random.Shared, CancellationToken.None);
+        _record = traced ? new StepRecord() : null;
     }
 
-    public FormulaResult Evaluate(FormulaNode node) => node switch
+    /// <summary>The operations calculated so far, in order; none when the computation is not traced.</summary>
+    public ImmutableArray<FormulaStep> Steps => _record?.Steps.ToImmutable() ?? [];
+
+    public FormulaResult Evaluate(FormulaNode node)
     {
-        FormulaNumber number => Number(number),
-        FormulaName name => Name(name),
-        FormulaGroup group => Evaluate(group.Inner),
-        FormulaNegation negation => Negation(negation),
-        FormulaBinary binary => Binary(binary),
-        _ => Call((FormulaCall)node),
+        FormulaResult result = node switch
+        {
+            FormulaNumber number => Number(number),
+            FormulaName name => Name(name),
+            FormulaGroup group => Evaluate(group.Inner),
+            FormulaNegation negation => Negation(negation),
+            FormulaBinary binary => Binary(binary),
+            _ => Call((FormulaCall)node),
+        };
+
+        if (_record is not null && result.Succeeded)
+        {
+            _record.Keep(node, result.Value);
+        }
+
+        return result;
+    }
+
+    /// <summary>What parentheses hold, however many: a group is written, and calculated, as what it holds.</summary>
+    internal static FormulaNode Unwrapped(FormulaNode node) => node switch
+    {
+        FormulaGroup group => Unwrapped(group.Inner),
+        _ => node,
     };
 
     /// <summary>The significand with its point moved by the power of ten: 2.5 and −3 give 0.0025, 1 and 6 give 1000000.</summary>
@@ -65,11 +108,22 @@ internal sealed class FormulaComputation
     // double below 10⁻¹⁴, beyond decimal, or beyond 28 significant digits.
     private static FormulaResult Number(FormulaNumber number)
     {
+        if (Numbers.TryGetValue(number, out StrongBox<Value>? known))
+        {
+            return FormulaResult.Success(known.Value);
+        }
+
         int exponent = number.Exponent ?? 0;
         bool read = Math.Abs((long)exponent) <= LargestShift
             ? Binder.TryParseNumber(Shifted(number.Significand, exponent), out Value value)
             : TryParseDouble(number.Text, out value);
-        return read ? FormulaResult.Success(value) : FormulaResult.Failure(FormulaErrorKind.OutOfRange, number.Span);
+        if (!read)
+        {
+            return FormulaResult.Failure(FormulaErrorKind.OutOfRange, number.Span);
+        }
+
+        Numbers.AddOrUpdate(number, new StrongBox<Value>(value));
+        return FormulaResult.Success(value);
     }
 
     private static bool TryParseDouble(string text, out Value value)
@@ -102,21 +156,6 @@ internal sealed class FormulaComputation
 
     private static bool IsInteger(Value value) => value.Kind == ValueKind.DecimalReal ? decimal.IsInteger(value.ToDecimal()) : double.IsInteger(value.ToDouble());
 
-    private static Value Extreme(Value[] values, int order)
-    {
-        // The first of equal values is kept, so min(a, b) is a exactly when a and b are equal.
-        Value extreme = values[0];
-        for (int index = 1; index < values.Length; index++)
-        {
-            if (RealOrder.Instance.Compare(values[index], extreme) * order > 0)
-            {
-                extreme = values[index];
-            }
-        }
-
-        return extreme;
-    }
-
     private static FormulaResult Unbound(FormulaName name) => FormulaResult.Failure(FormulaErrorKind.UnboundName, name.Span, name.Name);
 
     private FormulaResult Name(FormulaName name) =>
@@ -131,7 +170,7 @@ internal sealed class FormulaComputation
         }
 
         // The negation of a real number is always one.
-        return FormulaResult.Success(ValueMath.Negate(operand.Value, _context).Value);
+        return FormulaResult.Success(ValueMath.Negate(operand.Value, Context).Value);
     }
 
     private FormulaResult Binary(FormulaBinary binary)
@@ -162,10 +201,10 @@ internal sealed class FormulaComputation
 
         EvalResult result = binary.Operator switch
         {
-            FormulaOperator.Add => ValueMath.Add(a, b, _context),
-            FormulaOperator.Subtract => ValueMath.Subtract(a, b, _context),
-            FormulaOperator.Multiply => ValueMath.Multiply(a, b, _context),
-            _ => ValueMath.Divide(a, b, _context),
+            FormulaOperator.Add => ValueMath.Add(a, b, Context),
+            FormulaOperator.Subtract => ValueMath.Subtract(a, b, Context),
+            FormulaOperator.Multiply => ValueMath.Multiply(a, b, Context),
+            _ => ValueMath.Divide(a, b, Context),
         };
 
         return result.Succeeded
@@ -179,7 +218,7 @@ internal sealed class FormulaComputation
     // exponent that is a fraction of odd denominator, (−8)^(1/3) = −2, but an exponent computed from inputs, 2/α, is
     // such a fraction or not by the last digit of α (2/63.3 = 20/633, 2/63.2 = 5/158), and a formula's outcome must not
     // turn on that.
-    private FormulaResult Power(Value power, Value exponent, SourceSpan span)
+    private static FormulaResult Power(Value power, Value exponent, SourceSpan span)
     {
         if (power.IsZero && exponent.IsZero)
         {
@@ -191,7 +230,7 @@ internal sealed class FormulaComputation
             return FormulaResult.Failure(FormulaErrorKind.OutOfDomain, span);
         }
 
-        EvalResult result = ValueMath.Power(power, exponent, _context);
+        EvalResult result = ValueMath.Power(power, exponent, Context);
         if (result.Succeeded)
         {
             return FormulaResult.Success(result.Value);
@@ -214,36 +253,33 @@ internal sealed class FormulaComputation
             return Table(call);
         }
 
-        Value[] arguments = new Value[call.Arguments.Length];
-        for (int index = 0; index < arguments.Length; index++)
+        FormulaResult first = Evaluate(call.Arguments[0]);
+        if (!first.Succeeded)
         {
-            FormulaResult argument = Evaluate(call.Arguments[index]);
-            if (!argument.Succeeded)
-            {
-                return argument;
-            }
-
-            arguments[index] = argument.Value;
+            return first;
         }
 
-        Value x = arguments[0];
+        if (function is "min" or "max")
+        {
+            return Extreme(call, first.Value, function == "max" ? 1 : -1);
+        }
+
+        Value x = first.Value;
         EvalResult result = function switch
         {
-            "abs" => Operations.Evaluate(Operation.Absolute, [x], _context),
-            "sqrt" => ValueMath.SquareRoot(x, _context),
-            "min" => Extreme(arguments, order: -1),
-            "max" => Extreme(arguments, order: 1),
-            "floor" => Operations.Evaluate(Operation.LargestInteger, [x], _context),
+            "abs" => Operations.Evaluate(Operation.Absolute, [x], Context),
+            "sqrt" => ValueMath.SquareRoot(x, Context),
+            "floor" => Operations.Evaluate(Operation.LargestInteger, [x], Context),
             "ceil" => Ceiling(x),
-            "exp" => Operations.Evaluate(Operation.Exp, [x], _context),
-            "ln" => Operations.Evaluate(Operation.Ln, [x], _context),
-            "log" => Operations.Evaluate(Operation.Log10, [x], _context),
-            "sin" => Operations.Evaluate(Operation.Sin, [x], _context),
-            "cos" => Operations.Evaluate(Operation.Cos, [x], _context),
-            "tan" => Operations.Evaluate(Operation.Tan, [x], _context),
-            "asin" => Operations.Evaluate(Operation.Asin, [x], _context),
-            "acos" => Operations.Evaluate(Operation.Acos, [x], _context),
-            _ => Operations.Evaluate(Operation.Atan, [x], _context),
+            "exp" => Operations.Evaluate(Operation.Exp, [x], Context),
+            "ln" => Operations.Evaluate(Operation.Ln, [x], Context),
+            "log" => Operations.Evaluate(Operation.Log10, [x], Context),
+            "sin" => Operations.Evaluate(Operation.Sin, [x], Context),
+            "cos" => Operations.Evaluate(Operation.Cos, [x], Context),
+            "tan" => Operations.Evaluate(Operation.Tan, [x], Context),
+            "asin" => Operations.Evaluate(Operation.Asin, [x], Context),
+            "acos" => Operations.Evaluate(Operation.Acos, [x], Context),
+            _ => Operations.Evaluate(Operation.Atan, [x], Context),
         };
 
         return result.Succeeded
@@ -251,10 +287,32 @@ internal sealed class FormulaComputation
             : FormulaResult.Failure(FunctionError(function, x), call.Span);
     }
 
+    // The arguments after the first, from left to right; the first of equal values is kept, so min(a, b) is a exactly
+    // when a and b are equal.
+    private FormulaResult Extreme(FormulaCall call, Value first, int order)
+    {
+        Value extreme = first;
+        for (int index = 1; index < call.Arguments.Length; index++)
+        {
+            FormulaResult argument = Evaluate(call.Arguments[index]);
+            if (!argument.Succeeded)
+            {
+                return argument;
+            }
+
+            if (RealOrder.Instance.Compare(argument.Value, extreme) * order > 0)
+            {
+                extreme = argument.Value;
+            }
+        }
+
+        return FormulaResult.Success(extreme);
+    }
+
     // The least integer not below x, as Intg gives the greatest not above it (Operations.IntegerPart).
-    private EvalResult Ceiling(Value value) => value.Kind == ValueKind.DecimalReal
+    private static EvalResult Ceiling(Value value) => value.Kind == ValueKind.DecimalReal
         ? Value.FromDecimal(Math.Ceiling(value.ToDecimal()), value.IsExact, form: null)
-        : ValueMath.Real(Math.Ceiling(value.ToDouble()), null, _context);
+        : ValueMath.Real(Math.Ceiling(value.ToDouble()), null, Context);
 
     private FormulaResult Sum(FormulaCall call)
     {
@@ -268,7 +326,7 @@ internal sealed class FormulaComputation
         Value total = Value.Zero;
         foreach (Value value in values)
         {
-            EvalResult sum = ValueMath.Add(total, value, _context);
+            EvalResult sum = ValueMath.Add(total, value, Context);
             if (!sum.Succeeded)
             {
                 return FormulaResult.Failure(FormulaErrorKind.OutOfRange, call.Span);
@@ -297,5 +355,35 @@ internal sealed class FormulaComputation
         return rows.TryGetValue(text, out Value value)
             ? FormulaResult.Success(value)
             : FormulaResult.Failure(FormulaErrorKind.MissingRow, call.Span, table.Name);
+    }
+
+    /// <summary>The operations of a traced computation, each kept with its stage once it is calculated.</summary>
+    private sealed class StepRecord
+    {
+        private readonly Dictionary<FormulaNode, int> _stages = [];
+
+        public ImmutableArray<FormulaStep>.Builder Steps { get; } = ImmutableArray.CreateBuilder<FormulaStep>();
+
+        // An operation is at one stage more than its latest operand, and a sign at the stage of what it signs, so that
+        // the sign of a value is no step. A value - a number, a name, a row of a table - is at stage 0; a group is what
+        // it holds.
+        public void Keep(FormulaNode node, Value value)
+        {
+            int stage = node switch
+            {
+                FormulaBinary binary => 1 + Math.Max(StageOf(binary.Left), StageOf(binary.Right)),
+                FormulaNegation negation => StageOf(negation.Operand),
+                FormulaCall call => call.Function.Name == "table" ? 0 : 1 + call.Arguments.Max(StageOf),
+                _ => 0,
+            };
+
+            if (stage > 0)
+            {
+                _stages[node] = stage;
+                Steps.Add(new FormulaStep(node, value, stage));
+            }
+        }
+
+        private int StageOf(FormulaNode operand) => _stages.GetValueOrDefault(Unwrapped(operand));
     }
 }

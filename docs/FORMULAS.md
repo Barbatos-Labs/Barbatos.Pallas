@@ -2,8 +2,9 @@
 
 The formulas of design codes, calculation sheets and accounting policies - `M / (b × h₀²)`, `max(ρ, ρ_min)`,
 `γ_f × G + γ_q × Q` - are a language of their own. `FormulaParser` reads it and `FormulaPrinter` prints it
-(Barbatos.Pallas.Expressions); `FormulaEvaluator` calculates it with the values of its names (Barbatos.Pallas.Engine),
-under the precision rule of [PRECISION.md](PRECISION.md).
+(Barbatos.Pallas.Expressions); `FormulaEvaluator` calculates it with the values of its names, under the precision rule
+of [PRECISION.md](PRECISION.md), step by step where a calculation sheet shows it in stages, and `FormulaDimensions`
+checks its units (Barbatos.Pallas.Engine).
 
 It is not Canonical Linear Syntax ([LINEAR-SYNTAX.md](LINEAR-SYNTAX.md)), the text of the keys typed on the
 calculator: there, variables are single letters, `2a` is a product, and `6÷2(1+2)` is 1 because a multiplication with
@@ -15,7 +16,9 @@ no implicit multiplication, the precedence of mathematics, and a text that is re
 - [2. Errors](#2-errors)
 - [3. Printing](#3-printing)
 - [4. Evaluation](#4-evaluation)
-- [5. Using formulas in an application](#5-using-formulas-in-an-application)
+- [5. Dimensions](#5-dimensions)
+- [6. Steps](#6-steps)
+- [7. Using formulas in an application](#7-using-formulas-in-an-application)
 
 ---
 
@@ -188,7 +191,8 @@ What the tree cannot know, an application says in a `FormulaNotation` of its own
 - `Table(table, key)`: how a row of a table reads, `T[k]` by default;
 - `Number(number)`: the digits of a written number without its power of ten - `1 000`, or a decimal comma;
 - `ArgumentSeparator`: `, ` by default; `; ` where the comma is the decimal mark;
-- `ValueOf`, `ValuesOf` and `RowOf`: the values to write in place of names.
+- `ValueOf`, `ValuesOf` and `RowOf`: the values to write in place of names;
+- `ResultOf`: the value to write in place of a part already calculated (§6).
 
 A formula is printed with its values, as a calculation is shown to be checked, by `FormulaValueNotation` of the Engine:
 the values of a `FormulaBindings`, in a number format of the calculator (`NumberFormat.Norm1`, `NumberFormat.Fix(2)`)
@@ -261,6 +265,12 @@ precise as the calculator, and more precise than the same formula in `double`:
   `OutOfRange`.
 - The language has no loop. The work of an evaluation is bounded by the size of the tree, at most 256 levels deep, and
   by the lists bound to `sum`, as a statistics sum is by its rows; it needs no budget of its own.
+- Once the written numbers of a tree have been read, the first time it is calculated, an evaluation allocates
+  nothing, except where it looks for an exact form, as the line does: for the square root of an exact decimal
+  (`sqrt(x)`, `x^0.5`), and in what is calculated from a value that has one, such as √2 or π. It takes from tens of
+  nanoseconds for a name to about a microsecond for a dozen operations; the square root of an exact decimal takes about
+  2 µs more, the search for its form (ARCHITECTURE.md §9). A formula is not compiled: what an evaluation costs is its
+  arithmetic and the lookup of its names, which a compiled form would not save.
 
 ### 4.3 Errors
 
@@ -304,22 +314,118 @@ This is the price of what the rule guarantees - decimal input exact, the 10 disp
 a sum of money - and the one numerical work pays in any precision, a few digits later in `double`: a formula that
 subtracts nearly equal results of functions is written in a form that does not, as here.
 
-## 5. Using formulas in an application
+## 5. Dimensions
+
+`FormulaDimensions.Check` (Barbatos.Pallas.Engine) finds the dimension of a formula from the dimensions of its names,
+and checks it against the dimension its unit says. A formula that adds a depth to an area gives a number for every
+input, and a wrong one: no test of values finds it unless the expected value was worked out another way. The check
+needs no values, so an application runs it over every formula it has when it loads them.
+
+### 5.1 Dimensions and units
+
+A dimension (`QuantityDimension`) is the powers of the seven base quantities of the SI - length L, mass M, time T,
+electric current I, temperature Θ, amount of substance N and luminous intensity J - and prints as ISO 80000-1 writes
+it: `L²·M·T⁻²` for a moment, `1` for a pure number. An exponent is a fraction, since a root halves it: `sqrt(A)` of an
+area is L, `H^(3/4)` is L^(3/4). It is held as a whole number of 720720ths, the least common multiple of 1 to 16, so
+every fraction of denominator up to 16 is exact without a type of rational numbers.
+
+`UnitDimensions.SI` reads a unit as standards write it: symbols of the SI with every prefix, the units accepted for use
+with it, bar, % and ‰, joined by `·`, `⋅`, `*`, `.` or a space, each with a power in superscript or after a caret
+(`m²`, `s⁻¹`, `m^(3/4)`), then at most one solidus and one symbol or a product in parentheses, `W/(m·K)`. `W/m·K` and
+`W/m/K` are refused rather than read one of the two ways they can be. An application adds the symbols of its own
+practice with `With`, read whole and before those of the SI: `T` for the tonne-force where the SI reads the tesla, `g`
+for an acceleration in multiples of g_n where the SI reads the gram - `kg` stays the kilogram, since a prefix is read
+only before a symbol of the SI. Only the dimension is read: kN and N, mm and m are alike, because a formula writes its
+conversions as numbers (`/ 1e6`) that no check can tell from a coefficient.
+
+### 5.2 The rules
+
+| Part of a formula | Its dimension | Error, and its span |
+|---|---|---|
+| A written number | A pure number, but see §5.3 | |
+| A name | What the application gives; for `sum(L)` and `table(T, k)`, that of the list and of the table - a key, which picks a row, has none | `UnknownDimension`, the name |
+| `a + b`, `a - b`, `min`, `max` | That of the operands, which must be alike | `Unlike`, the operand that differs from those before it |
+| `a * b`, `a / b` | The exponents added, or subtracted | |
+| `-a`, `(a)`, `abs`, `floor`, `ceil` | That of `a` | |
+| `sqrt(a)` | Half that of `a` | |
+| `a ^ b` | `b` is a pure number; if `a` has a dimension, `b` is written in numbers alone, and is evaluated and read as a fraction of denominator 16 or less | `NotDimensionless`, `VariableExponent` or `IrregularExponent`, the exponent |
+| `exp`, `ln`, `log` and the trigonometric functions | A pure number, of a pure number | `NotDimensionless`, the argument |
+| The whole formula, given the dimension expected of it | That dimension | `Mismatch`, the formula |
+
+The check stops at the first error, operands from left to right, as evaluation does. An error carries the dimension
+found and the one expected, so an application can say "L² where L was expected".
+
+### 5.3 Numbers that carry a unit
+
+Codes write quantities in numbers: `h - 30` takes a cover of 30 mm from a depth in mm, `max(0, N)` compares a force
+with none, `max(e1, e2, 10)` ends with 10 mm. A check that took every written number for a pure number would flag them
+all. So a part written in numbers alone, with no name, is in the unit of what it is added to, subtracted from or
+compared with, and a formula written in numbers alone has the dimension expected of it: a cover of `25` is 25 mm. In a
+product, a number is a coefficient: a pure number.
+
+What this cannot see is a number in the wrong scale - a 30 meant in millimetres where the depth is in metres - which no
+dimension shows, any more than kN against N. What it does show is a number that stands for a quantity in a product: the
+second moment of area of a strip 1000 mm wide, written `1000 * t^3 / 12`, is L³ where mm⁴ says L⁴; and an empirical
+formula whose coefficient carries a unit, Manning's `R^(2/3) * sqrt(S) / n` for a velocity, is L^(2/3) until `n` is
+given its unit, s·m^(-1/3). A name for the width and a unit for the coefficient are what the check asks for, and they
+tell the next reader of the formula what the number meant.
+
+## 6. Steps
+
+A calculation sheet does not jump from a long formula to its result: it shows the formula, its values, and the stages
+between, so that a checker follows it with a pocket calculator.
+
+```text
+ξ = 1 − √(1 − 2αm) = 1 − √(1 − 2 × 0.183) = 1 − √(1 − 0.366) = 1 − √(0.634) = 1 − 0.796 = 0.204
+```
+
+`FormulaEvaluator.Trace` calculates a formula as `Evaluate` does, operation for operation, and keeps the value of each
+operation (`FormulaTrace.Steps`, each a `FormulaStep`). A step is an arithmetic operation, a function - `sum` included -
+or the sign of something calculated; a number, a name, a row of a table and the sign of one of them, `−5`, are written
+as values already and are not steps. When the calculation fails, the steps before the error are kept.
+
+Each step has a **stage**, the innermost first: 1 for an operation on values alone, and one more than the latest stage of
+its operands otherwise; a sign takes the stage of what it signs. Stage *k* of the sheet is the formula with every step
+of stage *k* or less written as its value, by `FormulaStepNotation` over the notation of the values:
+
+| Stage | `Rb*b*x*(h0 - 0.5*x) + Rsc*As*(h0 - a)` |
+|---|---|
+| 0, the values | `11.5 × 220 × 75 × (360 − 0.5 × 75) + 280 × 226 × (360 − 40)` |
+| 1 | `2530 × 75 × (360 − 37.5) + 63280 × 320` |
+| 2 | `189750 × 322.5 + 20249600` |
+| 3 | `61194375 + 20249600` |
+| 4, the result | `81443975` |
+
+A sheet seldom prints every stage: the stage before the result, here the two terms, is the one a checker reads most
+often, and an application chooses. A step is written in the format it is given, a `NumberFormat` or a function of the
+step, and replaces the whole part it calculates, the author's parentheses included: `(a + b) × c` becomes `5 × c`, and a
+negative value is put in parentheses next to an operator, `75 × (−40.22)`.
+
+**A step is held as calculated, and only its text is rounded.** The next stage is calculated from the value, not from
+its text, so `1 − 0.796` is 0.203758830504225, from √0.634 = 0.796241169495775: a checker who recalculates from the
+rounded text may differ in the last digit shown, as on any calculation sheet, and the result is the one `Evaluate` gives.
+
+## 7. Using formulas in an application
 
 1. **Read once, calculate many times.** Read the formulas when the rules are loaded and keep the trees: they are
-   immutable and can be shared by any number of threads. Bindings are filled for each calculation; they may be read by
+   immutable and can be shared by any number of threads, and the values of their written numbers are read once and
+   kept with them. Bindings are filled for each calculation; they may be read by
    evaluations at once, not while they change.
 2. **Check the names when the rules load.** `Numbers`, `Lists`, `Tables` and `Keys` against the inputs, constants and
    earlier results the rules define: a misspelt name then fails when the rules load, not halfway through a calculation.
-3. **Allow only the functions the rules need**, with a `FormulaSyntax` of their own.
-4. **Store and compare the canonical text** (`FormulaPrinter.Print`), as the fingerprint of a reviewed formula: a new
+3. **Check the dimensions when the rules load**, where the rules keep a unit beside each name and formula:
+   `FormulaDimensions.Check(formula, dimensionOf, expected)`, with `dimensionOf` reading the unit of a name through
+   `UnitDimensions` (§5).
+4. **Allow only the functions the rules need**, with a `FormulaSyntax` of their own.
+5. **Store and compare the canonical text** (`FormulaPrinter.Print`), as the fingerprint of a reviewed formula: a new
    spacing leaves it as it is, an edit does not.
-5. **Bind decimals where the inputs are decimal** - dimensions, loads, money - and they stay exact. Bind a `double` as
+6. **Bind decimals where the inputs are decimal** - dimensions, loads, money - and they stay exact. Bind a `double` as
    `Value.FromDouble(x)`.
-6. **Read a result by its kind.** A result is held as `decimal` or as `double` (`Value.Kind`): `ToDecimal()` reads the
+7. **Read a result by its kind.** A result is held as `decimal` or as `double` (`Value.Kind`): `ToDecimal()` reads the
    first, `ToDouble()` either. Round only where the application shows or stores a value, with
    `Math.Round(decimal, int, MidpointRounding)` (PRECISION.md §5).
-7. **Show the calculation** with `PrintMath(formula, new FormulaValueNotation(bindings, format, notation))`, the
-   notation carrying the symbols and the decimal mark of the locale, or draw it with `Layout`.
-8. **Report an error with its kind and span**: a `FormulaDiagnostic` when the text is read, a `FormulaError` when it is
-   calculated; the application words it.
+8. **Show the calculation** with `PrintMath(formula, new FormulaValueNotation(bindings, format, notation))`, the
+   notation carrying the symbols and the decimal mark of the locale, or draw it with `Layout`; and a long formula in
+   stages, with `FormulaEvaluator.Trace` and `FormulaStepNotation` (§6).
+9. **Report an error with its kind and span**: a `FormulaDiagnostic` when the text is read, a `FormulaDimensionError`
+   when its dimension is checked, a `FormulaError` when it is calculated; the application words it.

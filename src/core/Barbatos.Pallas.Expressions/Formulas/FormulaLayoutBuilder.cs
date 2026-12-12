@@ -65,7 +65,14 @@ internal sealed class FormulaLayoutBuilder
         },
         FormulaAtomKind.Operator);
 
-    private FormulaLayout Node(FormulaNode node, bool raised, bool inside) => node switch
+    // A part already calculated is drawn as its value (FormulaNotation.ResultOf).
+    private FormulaLayout Node(FormulaNode node, bool raised, bool inside)
+    {
+        FormulaValueText? result = _notation.ResultOf(node);
+        return result is null ? Part(node, raised, inside) : Value(result, inside);
+    }
+
+    private FormulaLayout Part(FormulaNode node, bool raised, bool inside) => node switch
     {
         FormulaNumber number => Number(number),
         FormulaName name => Name(name, inside),

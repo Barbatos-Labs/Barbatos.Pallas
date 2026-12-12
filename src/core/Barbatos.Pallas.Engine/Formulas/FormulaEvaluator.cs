@@ -47,4 +47,22 @@ public static class FormulaEvaluator
         ArgumentNullException.ThrowIfNull(bindings);
         return new FormulaComputation(bindings).Evaluate(formula);
     }
+
+    /// <summary>Evaluates a formula step by step, keeping the value of every operation on the way to its result.</summary>
+    /// <param name="formula">The formula: the <see cref="FormulaParseResult.Root"/> of a text that was read.</param>
+    /// <param name="bindings">The values of the names the formula uses.</param>
+    /// <returns>The result, the same as <see cref="Evaluate"/> gives, and the steps that led to it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="formula"/> or <paramref name="bindings"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The calculation is the same as <see cref="Evaluate"/>'s, operation for operation; only the values on the way are
+    /// kept, for a calculation sheet to show a long formula in stages (<see cref="FormulaStepNotation"/>).
+    /// </remarks>
+    public static FormulaTrace Trace(FormulaNode formula, FormulaBindings bindings)
+    {
+        ArgumentNullException.ThrowIfNull(formula);
+        ArgumentNullException.ThrowIfNull(bindings);
+        FormulaComputation computation = new(bindings, traced: true);
+        FormulaResult result = computation.Evaluate(formula);
+        return new FormulaTrace(result, computation.Steps);
+    }
 }

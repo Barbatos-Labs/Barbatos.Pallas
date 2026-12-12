@@ -137,6 +137,7 @@ static Barbatos.Pallas.Expressions.FormulaPrinter.PrintMath(Barbatos.Pallas.Expr
 static Barbatos.Pallas.Expressions.FormulaSyntax.Standard.get -> Barbatos.Pallas.Expressions.FormulaSyntax!
 virtual Barbatos.Pallas.Expressions.FormulaNotation.ArgumentSeparator.get -> string!
 virtual Barbatos.Pallas.Expressions.FormulaNotation.Number(Barbatos.Pallas.Expressions.FormulaNumber! number) -> string!
+virtual Barbatos.Pallas.Expressions.FormulaNotation.ResultOf(Barbatos.Pallas.Expressions.FormulaNode! part) -> Barbatos.Pallas.Expressions.FormulaValueText?
 virtual Barbatos.Pallas.Expressions.FormulaNotation.RowOf(Barbatos.Pallas.Expressions.FormulaName! table, Barbatos.Pallas.Expressions.FormulaName! key) -> Barbatos.Pallas.Expressions.FormulaValueText?
 virtual Barbatos.Pallas.Expressions.FormulaNotation.Symbol(Barbatos.Pallas.Expressions.FormulaName! name) -> string!
 virtual Barbatos.Pallas.Expressions.FormulaNotation.Table(Barbatos.Pallas.Expressions.FormulaName! table, Barbatos.Pallas.Expressions.FormulaName! key) -> string!
