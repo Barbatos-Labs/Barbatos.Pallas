@@ -14,7 +14,8 @@ namespace Barbatos.Pallas.Expressions;
 /// </remarks>
 public sealed class FormulaFraction : FormulaLayout
 {
-    internal FormulaFraction(FormulaLayout numerator, FormulaLayout denominator)
+    internal FormulaFraction(FormulaLayout numerator, FormulaLayout denominator, FormulaNode node)
+        : base(node)
     {
         Numerator = numerator;
         Denominator = denominator;

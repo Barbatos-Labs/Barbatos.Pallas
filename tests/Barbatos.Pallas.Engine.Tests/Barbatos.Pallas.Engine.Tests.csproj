@@ -25,6 +25,7 @@
   <ItemGroup>
     <Compile Include="..\Barbatos.Pallas.Expressions.Tests\Support\SyntaxTrees.cs" Link="Support\SyntaxTrees.cs" />
     <Compile Include="..\Barbatos.Pallas.Expressions.Tests\Support\FormulaTexts.cs" Link="Support\FormulaTexts.cs" />
+    <Compile Include="..\Barbatos.Pallas.Expressions.Tests\Support\FormulaTree.cs" Link="Support\FormulaTree.cs" />
   </ItemGroup>
 
 </Project>

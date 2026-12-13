@@ -11,7 +11,8 @@ namespace Barbatos.Pallas.Expressions;
 /// </summary>
 public sealed class FormulaFence : FormulaLayout
 {
-    internal FormulaFence(string open, FormulaLayout inner, string close)
+    internal FormulaFence(string open, FormulaLayout inner, string close, FormulaNode node)
+        : base(node)
     {
         Open = open;
         Inner = inner;

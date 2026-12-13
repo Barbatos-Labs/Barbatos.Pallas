@@ -119,7 +119,7 @@ internal readonly struct FormulaComputation
             : TryParseDouble(number.Text, out value);
         if (!read)
         {
-            return FormulaResult.Failure(FormulaErrorKind.OutOfRange, number.Span);
+            return FormulaResult.Failure(FormulaErrorKind.OutOfRange, number, number.Span);
         }
 
         Numbers.AddOrUpdate(number, new StrongBox<Value>(value));
@@ -156,7 +156,7 @@ internal readonly struct FormulaComputation
 
     private static bool IsInteger(Value value) => value.Kind == ValueKind.DecimalReal ? decimal.IsInteger(value.ToDecimal()) : double.IsInteger(value.ToDouble());
 
-    private static FormulaResult Unbound(FormulaName name) => FormulaResult.Failure(FormulaErrorKind.UnboundName, name.Span, name.Name);
+    private static FormulaResult Unbound(FormulaName name) => FormulaResult.Failure(FormulaErrorKind.UnboundName, name, name.Span, name.Name);
 
     private FormulaResult Name(FormulaName name) =>
         _bindings.TryGetNumber(name.Name, out Value value) ? FormulaResult.Success(value) : Unbound(name);
@@ -191,12 +191,12 @@ internal readonly struct FormulaComputation
         Value b = right.Value;
         if (binary.Operator == FormulaOperator.Power)
         {
-            return Power(a, b, binary.OperatorSpan);
+            return Power(a, b, binary);
         }
 
         if (binary.Operator == FormulaOperator.Divide && b.IsZero)
         {
-            return FormulaResult.Failure(FormulaErrorKind.DivisionByZero, binary.OperatorSpan);
+            return FormulaResult.Failure(FormulaErrorKind.DivisionByZero, binary, binary.OperatorSpan);
         }
 
         EvalResult result = binary.Operator switch
@@ -209,7 +209,7 @@ internal readonly struct FormulaComputation
 
         return result.Succeeded
             ? FormulaResult.Success(result.Value)
-            : FormulaResult.Failure(FormulaErrorKind.OutOfRange, binary.OperatorSpan);
+            : FormulaResult.Failure(FormulaErrorKind.OutOfRange, binary, binary.OperatorSpan);
     }
 
     // Two rules differ from the line's (docs/FORMULAS.md §4). x⁰ is 1 for every x, 0⁰ included, as in IEEE 754 and every
@@ -218,7 +218,7 @@ internal readonly struct FormulaComputation
     // exponent that is a fraction of odd denominator, (−8)^(1/3) = −2, but an exponent computed from inputs, 2/α, is
     // such a fraction or not by the last digit of α (2/63.3 = 20/633, 2/63.2 = 5/158), and a formula's outcome must not
     // turn on that.
-    private static FormulaResult Power(Value power, Value exponent, SourceSpan span)
+    private static FormulaResult Power(Value power, Value exponent, FormulaBinary binary)
     {
         if (power.IsZero && exponent.IsZero)
         {
@@ -227,7 +227,7 @@ internal readonly struct FormulaComputation
 
         if (IsNegative(power) && !IsInteger(exponent))
         {
-            return FormulaResult.Failure(FormulaErrorKind.OutOfDomain, span);
+            return FormulaResult.Failure(FormulaErrorKind.OutOfDomain, binary, binary.OperatorSpan);
         }
 
         EvalResult result = ValueMath.Power(power, exponent, Context);
@@ -237,7 +237,7 @@ internal readonly struct FormulaComputation
         }
 
         // 0 to a negative power is 1/0; any other power that fails is beyond the range of double.
-        return FormulaResult.Failure(power.IsZero ? FormulaErrorKind.DivisionByZero : FormulaErrorKind.OutOfRange, span);
+        return FormulaResult.Failure(power.IsZero ? FormulaErrorKind.DivisionByZero : FormulaErrorKind.OutOfRange, binary, binary.OperatorSpan);
     }
 
     private FormulaResult Call(FormulaCall call)
@@ -284,7 +284,7 @@ internal readonly struct FormulaComputation
 
         return result.Succeeded
             ? FormulaResult.Success(result.Value)
-            : FormulaResult.Failure(FunctionError(function, x), call.Span);
+            : FormulaResult.Failure(FunctionError(function, x), call, call.Span);
     }
 
     // The arguments after the first, from left to right; the first of equal values is kept, so min(a, b) is a exactly
@@ -329,7 +329,7 @@ internal readonly struct FormulaComputation
             EvalResult sum = ValueMath.Add(total, value, Context);
             if (!sum.Succeeded)
             {
-                return FormulaResult.Failure(FormulaErrorKind.OutOfRange, call.Span);
+                return FormulaResult.Failure(FormulaErrorKind.OutOfRange, call, call.Span);
             }
 
             total = sum.Value;
@@ -354,7 +354,7 @@ internal readonly struct FormulaComputation
 
         return rows.TryGetValue(text, out Value value)
             ? FormulaResult.Success(value)
-            : FormulaResult.Failure(FormulaErrorKind.MissingRow, call.Span, table.Name);
+            : FormulaResult.Failure(FormulaErrorKind.MissingRow, call, call.Span, table.Name);
     }
 
     /// <summary>The operations of a traced computation, each kept with its stage once it is calculated.</summary>

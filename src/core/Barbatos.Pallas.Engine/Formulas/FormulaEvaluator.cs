@@ -65,4 +65,69 @@ public static class FormulaEvaluator
         FormulaResult result = computation.Evaluate(formula);
         return new FormulaTrace(result, computation.Steps);
     }
+
+    /// <summary>Calculates every formula of a sheet, in its order, with the values of its inputs.</summary>
+    /// <param name="sheet">The sheet: formulas that define names from one another.</param>
+    /// <param name="inputs">The values of the names the formulas use and none defines.</param>
+    /// <returns>The result of each formula, and every name as changed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="inputs"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Each formula is calculated as <see cref="Evaluate"/> calculates it, with the values of the formulas before it bound
+    /// to their names as the engine holds them. A formula that fails does not stop the others: those that use its name
+    /// fail with <see cref="FormulaErrorKind.UncalculatedName"/>. The calculation is made again with other inputs by
+    /// <see cref="FormulaSheetCalculation.Recalculate"/>.
+    /// </remarks>
+    public static FormulaSheetCalculation Calculate(FormulaSheet sheet, FormulaBindings inputs)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(inputs);
+        return FormulaSheetCalculation.Calculate(sheet, sheet.Names, inputs, before: null);
+    }
+
+    /// <summary>Calculates the formulas of some names of a sheet, and those of the names they need, in its order.</summary>
+    /// <param name="sheet">The sheet: formulas that define names from one another.</param>
+    /// <param name="inputs">The values of the names the formulas use and none defines.</param>
+    /// <param name="names">The names wanted, each defined by a formula of the sheet.</param>
+    /// <returns>The result of each formula calculated, and every name as changed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sheet"/>, <paramref name="inputs"/> or <paramref name="names"/> is <see langword="null"/>, or <paramref name="names"/> holds <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="names"/> holds a name that no formula of the sheet defines.</exception>
+    /// <remarks>
+    /// A sheet may hold alternatives, one formula for each case a standard distinguishes, of which an application calculates
+    /// the one that applies: the others need inputs it does not have, and would fail for want of them.
+    /// </remarks>
+    public static FormulaSheetCalculation Calculate(FormulaSheet sheet, FormulaBindings inputs, IEnumerable<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(inputs);
+        ArgumentNullException.ThrowIfNull(names);
+        HashSet<string> needed = new(StringComparer.Ordinal);
+        Stack<string> pending = new();
+        foreach (string name in names)
+        {
+            ArgumentNullException.ThrowIfNull(name, nameof(names));
+            if (!sheet.TryGetFormula(name, out _))
+            {
+                throw new ArgumentException($"No formula of the sheet defines \"{name}\".", nameof(names));
+            }
+
+            pending.Push(FormulaBindings.NameOf(name));
+        }
+
+        while (pending.Count > 0)
+        {
+            string name = pending.Pop();
+            if (needed.Add(name))
+            {
+                foreach (string use in sheet.Uses(name))
+                {
+                    if (sheet.TryGetFormula(use, out _))
+                    {
+                        pending.Push(use);
+                    }
+                }
+            }
+        }
+
+        return FormulaSheetCalculation.Calculate(sheet, [.. sheet.Names.Where(needed.Contains)], inputs, before: null);
+    }
 }

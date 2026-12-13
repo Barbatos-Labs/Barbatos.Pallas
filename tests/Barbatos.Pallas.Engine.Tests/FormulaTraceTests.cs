@@ -91,7 +91,8 @@ public sealed class FormulaTraceTests
     {
         FormulaTrace trace = FormulaEvaluator.Trace(FormulaParser.Parse("a*b + sqrt(a - x) * 2").Root!, Bindings());
 
-        trace.Result.Error.Should().Be(new FormulaError(FormulaErrorKind.OutOfDomain, new SourceSpan(6, 11)));
+        (trace.Result.Error!.Value.Kind, trace.Result.Error.Value.Span).Should().Be((FormulaErrorKind.OutOfDomain, new SourceSpan(6, 11)));
+        trace.Result.Error.Value.Node.ToString().Should().Be("sqrt(a-x)");
         string.Join("; ", trace.Steps.Select(Describe)).Should().Be("a*b@1=8.80; a-x@1=-35");
         trace.Stages.Should().Be(1);
     }
@@ -144,6 +145,8 @@ public sealed class FormulaTraceTests
         FormulaPrinter.PrintMath(formula, notation).Should().Be("max(60; 1,5) + (0,1 + 0,2 + 0,3) × (40 − 0,5) + q̃");
         notation.ArgumentSeparator.Should().Be("; ");
         notation.Symbol(Name("q")).Should().Be("q̃");
+        notation.DrawnSymbol(Name("h0")).Should().Equal(new FormulaSymbolPart("h", IsSubscript: false), new FormulaSymbolPart("0", IsSubscript: true));
+        notation.DrawnSymbol(Name("q")).Should().BeNull();
         notation.Table(Name("U"), Name("k")).Should().Be("U{k}");
         notation.Number((FormulaNumber)FormulaParser.Parse("0.5").Root!).Should().Be("0,5");
         notation.ValueOf(Name("M"))!.Text.Should().Be("60");
@@ -286,6 +289,9 @@ public sealed class FormulaTraceTests
         public override string ArgumentSeparator => "; ";
 
         public override string Symbol(FormulaName name) => name.Name == "q" ? "q̃" : base.Symbol(name);
+
+        public override IReadOnlyList<FormulaSymbolPart>? DrawnSymbol(FormulaName name) =>
+            name.Name == "h0" ? [new("h", IsSubscript: false), new("0", IsSubscript: true)] : base.DrawnSymbol(name);
 
         public override string Table(FormulaName table, FormulaName key) => table.Name + "{" + key.Name + "}";
 

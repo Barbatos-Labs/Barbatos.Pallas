@@ -1,10 +1,11 @@
 # Formulas
 
 The formulas of design codes, calculation sheets and accounting policies - `M / (b × h₀²)`, `max(ρ, ρ_min)`,
-`γ_f × G + γ_q × Q` - are a language of their own. `FormulaParser` reads it and `FormulaPrinter` prints it
-(Barbatos.Pallas.Expressions); `FormulaEvaluator` calculates it with the values of its names, under the precision rule
-of [PRECISION.md](PRECISION.md), step by step where a calculation sheet shows it in stages, and `FormulaDimensions`
-checks its units (Barbatos.Pallas.Engine).
+`γ_f × G + γ_q × Q` - are a language of their own. `FormulaParser` reads it, `FormulaPrinter` prints it and
+`FormulaSheet` orders a chain of formulas that define names from one another (Barbatos.Pallas.Expressions);
+`FormulaEvaluator` calculates a formula or a sheet with the values of its names, under the precision rule of
+[PRECISION.md](PRECISION.md), step by step where a calculation sheet shows it in stages, and `FormulaDimensions` checks
+its units (Barbatos.Pallas.Engine).
 
 It is not Canonical Linear Syntax ([LINEAR-SYNTAX.md](LINEAR-SYNTAX.md)), the text of the keys typed on the
 calculator: there, variables are single letters, `2a` is a product, and `6÷2(1+2)` is 1 because a multiplication with
@@ -18,7 +19,8 @@ no implicit multiplication, the precedence of mathematics, and a text that is re
 - [4. Evaluation](#4-evaluation)
 - [5. Dimensions](#5-dimensions)
 - [6. Steps](#6-steps)
-- [7. Using formulas in an application](#7-using-formulas-in-an-application)
+- [7. Sheets](#7-sheets)
+- [8. Using formulas in an application](#8-using-formulas-in-an-application)
 
 ---
 
@@ -188,6 +190,8 @@ a plan for the text already stored.
 What the tree cannot know, an application says in a `FormulaNotation` of its own, by overriding:
 
 - `Symbol(name)`: how a name reads - `gamma_f` as `γf`, `h0` as `h₀`;
+- `DrawnSymbol(name)`: how `Layout` draws it, in runs on the line and lowered as subscripts - `h0` as h with a
+  subscript 0, `M_Ed` as M with a subscript Ed - where a standard sets part of a symbol lower;
 - `Table(table, key)`: how a row of a table reads, `T[k]` by default;
 - `Number(number)`: the digits of a written number without its power of ten - `1 000`, or a decimal comma;
 - `ArgumentSeparator`: `, ` by default; `; ` where the comma is the decimal mark;
@@ -212,18 +216,30 @@ Only names are replaced: a number written in the formula keeps its text, and `10
 ### Layout
 
 `Layout` returns the words of `PrintMath` as boxes to draw: `FormulaRow` for pieces side by side, `FormulaAtom` for a
-piece of text with its `FormulaAtomKind` - a symbol, a number, an operator, a function's name, a separator or a value -
-so that a drawing sets a symbol in italics and a function name upright, `FormulaFraction`, `FormulaPower`,
-`FormulaRoot`, and `FormulaFence` for brackets as tall as what they hold. A quotient is a fraction without its `/`,
-except inside an exponent, where it stays on one line; the parentheses written around a whole numerator, denominator,
-exponent, root or absolute value are dropped, being drawn already. The layout says what goes where; fonts, sizes and
-lines are the drawing program's.
+piece of text with its `FormulaAtomKind` - a symbol or its subscript, a number, an operator, a function's name, a
+separator or a value - so that a drawing sets a symbol in italics and a function name upright, `FormulaFraction`,
+`FormulaPower`, `FormulaRoot`, and `FormulaFence` for brackets as tall as what they hold. A quotient is a fraction
+without its `/`, except inside an exponent, where it stays on one line; the parentheses written around a whole
+numerator, denominator, exponent, root or absolute value are dropped, being drawn already. The layout says what goes
+where; fonts, sizes and lines are the drawing program's.
+
+A symbol is drawn in the runs its notation gives (`DrawnSymbol`): an atom of kind `Symbol` for each run on the line and
+of kind `Subscript` for each run set lower and smaller, side by side in a row; with no runs it is one `Symbol` atom, the
+text of `Symbol`. `PrintMath` writes `Symbol`, so a notation keeps the two alike.
+
+**Every box has the part of the formula it draws** (`FormulaLayout.Node`): a name, a number and a value written in
+place of a part have their own node, and an operation is a box of its node that holds the boxes of its operands - the
+row of `a + b` with its `+`, the fraction, the power, the root, the name, parentheses and separators of a function. Rows
+are merged, so in `a × b × c` the two products share one row, and a part is drawn by the boxes whose node lies within
+its span (`SourceSpan.Contains`): `a × b` is the three boxes of its span. That is how a drawing finds the part under the
+pointer, and marks the part an error is about (`FormulaError.Node`, `FormulaDimensionError.Node`) or a step calculates
+(§6). Spans index into the text of one formula, so the boxes of each formula of a sheet are looked up in its own layout.
 
 ## 4. Evaluation
 
 `FormulaEvaluator.Evaluate(formula, bindings)` calculates a tree with the values bound to its names (`FormulaBindings`)
-and returns a `FormulaResult`: a `Value`, or a `FormulaError` with its kind, its span and, for a name or a row that is
-missing, the name.
+and returns a `FormulaResult`: a `Value`, or a `FormulaError` with its kind, the part of the formula at fault
+(`FormulaError.Node`), its span and, for a name or a row that is missing, the name.
 
 ### 4.1 The precision rule
 
@@ -284,6 +300,10 @@ Evaluation stops at the first error, operands from left to right: with nothing b
 | `OutOfRange` | `exp(710)`, `1e200*1e200`, `10^400`, `1e400` | The call, the operator, or the number |
 | `UnboundName` | `x+1` with no number `x`; `sum(M)` with no list `M`; `table(T, k)` with no table `T` or no key `k` | The name, which is also `FormulaError.Name` |
 | `MissingRow` | `table(T, k)` where the text bound to `k` names no row of `T` | The call; `FormulaError.Name` is the table |
+| `UncalculatedName` | `xi` in `As = xi*Rb*b*h0/Rs` when the formula of `xi`, in the same sheet, gave no value (§7) | The name, which is also `FormulaError.Name` |
+
+The span is that of `FormulaError.Node`, except for an arithmetic operation, whose node is the operation and whose span
+is its operator: the `/` of `a/0`, the `^` of `(-8)^0.5`.
 
 Where the line reports a Math ERROR, a formula says which of the first three it is, from the operation and its
 operands, because a calculation sheet tells a division by zero from the root of a negative number.
@@ -353,7 +373,9 @@ conversions as numbers (`/ 1e6`) that no check can tell from a coefficient.
 | The whole formula, given the dimension expected of it | That dimension | `Mismatch`, the formula |
 
 The check stops at the first error, operands from left to right, as evaluation does. An error carries the dimension
-found and the one expected, so an application can say "L² where L was expected".
+found and the one expected, so an application can say "L² where L was expected", and the part at fault
+(`FormulaDimensionError.Node`), whose span is the error's but for a product, whose span is its operator. A sheet is
+checked formula by formula in its order (§7).
 
 ### 5.3 Numbers that carry a unit
 
@@ -405,27 +427,98 @@ negative value is put in parentheses next to an operator, `75 × (−40.22)`.
 its text, so `1 − 0.796` is 0.203758830504225, from √0.634 = 0.796241169495775: a checker who recalculates from the
 rounded text may differ in the last digit shown, as on any calculation sheet, and the result is the one `Evaluate` gives.
 
-## 7. Using formulas in an application
+## 7. Sheets
+
+A calculation sheet is a chain of formulas, each defining a name the formulas after it use:
+
+```text
+αm = M / (Rb × b × h0²)
+ξ  = 1 − √(1 − 2αm)
+As = ξ × Rb × b × h0 / Rs
+```
+
+`FormulaSheet.Create` (Barbatos.Pallas.Expressions) takes each name with the formula that defines it, in the order the
+sheet is written in, and finds once what an application would otherwise work out again at every edit:
+
+- **the order to calculate them in** (`Names`): the order given wherever it calculates, and a formula needed earlier
+  moved to just before the first that needs it, so a sheet written in order is calculated, and printed, as written;
+- **its inputs**, the names the formulas use and none defines, by the role they are used in (`Inputs`, `Lists`,
+  `Tables`, `Keys`): what a calculation binds, and what an application checks against its data when the rules load;
+- **what each formula uses, and what uses each name** (`Uses`, `UsedBy`): the formulas a change reaches first.
+
+A name is compared after normalization to form C, as a formula reads it. A sheet that cannot be calculated is a
+`FormulaSheetError` instead, the first found of these kinds, in this order:
+
+| Kind | Example | `Name` | `Node` |
+|---|---|---|---|
+| `DuplicateName` | `a` defined twice | The name | Its second formula |
+| `NotANumber` | `sum(q)`, where a formula defines the number `q` | The name whose formula misuses `q` | The `q` misused |
+| `Cycle` | `a = b + 1` and `b = 2*a` | The name whose formula closes the cycle | The use that closes it; `Cycle` lists the names, each using the next and the last the first |
+
+The node is in the formula of `Name`, and its span in that formula's text. The search keeps its path on a list rather
+than on the stack of calls, so a chain of any length is ordered, and a cycle of any length found.
+
+`FormulaEvaluator.Calculate(sheet, inputs)` (Barbatos.Pallas.Engine) calculates each formula in that order, as
+`Evaluate` does, with the inputs and the values of the formulas before it, and returns a `FormulaSheetCalculation`:
+
+1. **A chain is as precise as one formula.** A value passes from one formula to the next as the engine holds it, never
+   printed, rounded or turned into a `double` on the way: `As` above is, to the last digit, the one formula
+   `(1 - sqrt(1 - 2*(M/(Rb*b*h0^2))))*Rb*b*h0/Rs`.
+2. **A formula that fails is its own result, and fails only the formulas that need it.** A formula that uses the name
+   of one that failed is `UncalculatedName` at that use; the others are calculated, so one rule out of its domain
+   leaves the rest of the sheet to check.
+3. **A name the sheet defines is never an input**: one bound in the inputs is not read.
+4. **Only the formulas that apply**, with `Calculate(sheet, inputs, names)`: the names asked for and those they need,
+   in the order of the sheet. A sheet may hold a formula for each case a standard distinguishes, of which an application
+   calculates the one that applies; the others need inputs it does not have.
+
+`Recalculate(inputs)` calculates the same names with new inputs, all of them as for a first calculation, and `Changed`
+names the values that differ from the calculation before: the inputs the formulas use, then the names, in the order of
+the sheet; on a first calculation, all of them. A view draws again what it names - a formula printed with its values
+when its name or one it uses is among them. Values are compared as the engine holds them, more strictly than
+`Value.Equals`: 1.0 and 1.00 differ, since they print apart, and so do two equal numbers of which one carries an exact
+form that later operations calculate through - the sine of `Value.Pi` is 0, and that of `Value.FromDouble(double.Pi)`
+is not. Every formula is calculated again: a sheet of three takes about 10 µs and one of a hundred about 0.13 ms
+(ARCHITECTURE.md §9), so a calculation that skipped what a change does not reach would save less than a frame, and
+would add a way to be wrong.
+
+`ToBindings()` returns the inputs and the value of each formula bound to its name, which print a formula of the sheet
+with the values it was calculated with (`FormulaValueNotation`, §3) and trace it in stages (`FormulaEvaluator.Trace`,
+§6). A calculation is immutable and may be recalculated on many threads at once. It keeps a copy of the inputs it was
+given, so an application may edit one set of bindings as the user types and recalculate with it.
+
+`FormulaDimensions.Check(sheet, dimensionOf)` checks the formulas in the same order (§5). A name with a dimension given
+has it, its formula must have it, and the formulas after it use it whether its formula has it or not, so a mismatch is
+reported once; a name with none given takes the dimension its formula has. A sheet needs the units of its inputs and of
+its results, not of every name between.
+
+## 8. Using formulas in an application
 
 1. **Read once, calculate many times.** Read the formulas when the rules are loaded and keep the trees: they are
    immutable and can be shared by any number of threads, and the values of their written numbers are read once and
    kept with them. Bindings are filled for each calculation; they may be read by
    evaluations at once, not while they change.
 2. **Check the names when the rules load.** `Numbers`, `Lists`, `Tables` and `Keys` against the inputs, constants and
-   earlier results the rules define: a misspelt name then fails when the rules load, not halfway through a calculation.
+   earlier results the rules define, or the inputs of a sheet (§7), which also finds a name defined twice and one that
+   needs its own value: a misspelt name then fails when the rules load, not halfway through a calculation.
 3. **Check the dimensions when the rules load**, where the rules keep a unit beside each name and formula:
-   `FormulaDimensions.Check(formula, dimensionOf, expected)`, with `dimensionOf` reading the unit of a name through
-   `UnitDimensions` (§5).
-4. **Allow only the functions the rules need**, with a `FormulaSyntax` of their own.
-5. **Store and compare the canonical text** (`FormulaPrinter.Print`), as the fingerprint of a reviewed formula: a new
+   `FormulaDimensions.Check(formula, dimensionOf, expected)`, or `FormulaDimensions.Check(sheet, dimensionOf)`, with
+   `dimensionOf` reading the unit of a name through `UnitDimensions` (§5).
+4. **Calculate a chain of formulas as a sheet** (§7): `FormulaEvaluator.Calculate` when the inputs are first known,
+   `Recalculate` when they change, and draw again what `Changed` names.
+5. **Allow only the functions the rules need**, with a `FormulaSyntax` of their own.
+6. **Store and compare the canonical text** (`FormulaPrinter.Print`), as the fingerprint of a reviewed formula: a new
    spacing leaves it as it is, an edit does not.
-6. **Bind decimals where the inputs are decimal** - dimensions, loads, money - and they stay exact. Bind a `double` as
+7. **Bind decimals where the inputs are decimal** - dimensions, loads, money - and they stay exact. Bind a `double` as
    `Value.FromDouble(x)`.
-7. **Read a result by its kind.** A result is held as `decimal` or as `double` (`Value.Kind`): `ToDecimal()` reads the
+8. **Read a result by its kind.** A result is held as `decimal` or as `double` (`Value.Kind`): `ToDecimal()` reads the
    first, `ToDouble()` either. Round only where the application shows or stores a value, with
    `Math.Round(decimal, int, MidpointRounding)` (PRECISION.md §5).
-8. **Show the calculation** with `PrintMath(formula, new FormulaValueNotation(bindings, format, notation))`, the
-   notation carrying the symbols and the decimal mark of the locale, or draw it with `Layout`; and a long formula in
-   stages, with `FormulaEvaluator.Trace` and `FormulaStepNotation` (§6).
-9. **Report an error with its kind and span**: a `FormulaDiagnostic` when the text is read, a `FormulaDimensionError`
-   when its dimension is checked, a `FormulaError` when it is calculated; the application words it.
+9. **Show the calculation** with `PrintMath(formula, new FormulaValueNotation(bindings, format, notation))`, the
+   notation carrying the symbols and the decimal mark of the locale, or draw it with `Layout`, each symbol in the runs
+   of `DrawnSymbol` and each box with the part it draws (§3); and a long formula in stages, with
+   `FormulaEvaluator.Trace` and `FormulaStepNotation` (§6). The bindings of a formula of a sheet are those of its
+   calculation, `ToBindings()`.
+10. **Report an error with its kind and span**: a `FormulaDiagnostic` when the text is read, a `FormulaSheetError` when
+    a sheet is made, a `FormulaDimensionError` when a dimension is checked, a `FormulaError` when a formula is
+    calculated; the last three with the part at fault, whose boxes the layout marks. The application words it.

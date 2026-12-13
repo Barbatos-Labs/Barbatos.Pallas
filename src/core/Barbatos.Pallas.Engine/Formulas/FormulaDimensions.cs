@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.Pallas Contributors.
 // All Rights Reserved.
 
+using System.Collections.Immutable;
 using Barbatos.Pallas.Expressions;
 
 namespace Barbatos.Pallas.Engine;
@@ -78,6 +79,46 @@ public static class FormulaDimensions
         FormulaDimensionCheck.Part whole = part.Value;
         return whole.Literal || whole.Dimension == expected
             ? FormulaDimensionResult.Success(expected)
-            : FormulaDimensionResult.Failure(new FormulaDimensionError(FormulaDimensionErrorKind.Mismatch, formula.Span, whole.Dimension, expected));
+            : FormulaDimensionResult.Failure(new FormulaDimensionError(FormulaDimensionErrorKind.Mismatch, formula, formula.Span, whole.Dimension, expected));
+    }
+
+    /// <summary>Checks every formula of a sheet, in its order, against the dimension of the name it defines.</summary>
+    /// <param name="sheet">The sheet: formulas that define names from one another.</param>
+    /// <param name="dimensionOf">
+    /// The dimension of each name, the names the sheet defines included, or <see langword="null"/> for a name whose
+    /// dimension is not known; often <see cref="UnitDimensions.TryParse"/> of the unit kept beside the name.
+    /// </param>
+    /// <returns>
+    /// The result of each formula with its name, in the order of <see cref="FormulaSheet.Names"/>: the dimension of the
+    /// name, or why the formula has none or another.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="dimensionOf"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// A name the sheet defines has the dimension given for it, which its formula must have, and the formulas after it use
+    /// that dimension whether its formula has it or not: a mismatch is told once, at the formula that has it, and not again
+    /// at every formula that uses its name. A name it defines with none given takes the dimension its formula has, so a
+    /// sheet needs the units of its inputs and of its results and not of every name between; one whose formula has none
+    /// either is unknown to the formulas after it (<see cref="FormulaDimensionErrorKind.UnknownDimension"/>).
+    /// </remarks>
+    public static ImmutableArray<KeyValuePair<string, FormulaDimensionResult>> Check(FormulaSheet sheet, Func<string, QuantityDimension?> dimensionOf)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(dimensionOf);
+        Dictionary<string, QuantityDimension?> defined = new(StringComparer.Ordinal);
+        QuantityDimension? DimensionOf(string name) => defined.TryGetValue(name, out QuantityDimension? dimension) ? dimension : dimensionOf(name);
+
+        ImmutableArray<KeyValuePair<string, FormulaDimensionResult>>.Builder results =
+            ImmutableArray.CreateBuilder<KeyValuePair<string, FormulaDimensionResult>>(sheet.Names.Length);
+        foreach (string name in sheet.Names)
+        {
+            QuantityDimension? expected = dimensionOf(name);
+            FormulaDimensionResult result = expected is null
+                ? Check(sheet[name], DimensionOf)
+                : Check(sheet[name], DimensionOf, expected.Value);
+            defined.Add(name, result.Succeeded ? result.Dimension : expected);
+            results.Add(KeyValuePair.Create(name, result));
+        }
+
+        return results.MoveToImmutable();
     }
 }

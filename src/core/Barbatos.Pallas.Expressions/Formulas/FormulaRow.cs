@@ -13,7 +13,8 @@ namespace Barbatos.Pallas.Expressions;
 /// <remarks>A row holds at least two pieces and never another row: rows are merged, so <c>a × b × c</c> is one row of five.</remarks>
 public sealed class FormulaRow : FormulaLayout
 {
-    internal FormulaRow(ImmutableArray<FormulaLayout> items)
+    internal FormulaRow(ImmutableArray<FormulaLayout> items, FormulaNode node)
+        : base(node)
     {
         Items = items;
     }

@@ -79,6 +79,27 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void ASheetOfFormulas()
+    {
+        FormulaSheet sheet = FormulaSheet.Create([
+            KeyValuePair.Create("As", FormulaParser.Parse("ξ × R_b × b × h₀ / R_s").Root!),
+            KeyValuePair.Create("ξ", FormulaParser.Parse("1 - sqrt(1 - 2 × α_m)").Root!),
+            KeyValuePair.Create("α_m", FormulaParser.Parse("M / (R_b × b × h₀^2)").Root!),
+        ]).Sheet!;
+
+        sheet.Names.Should().Equal("α_m", "ξ", "As");
+        sheet.Inputs.Should().Equal("M", "R_b", "b", "h₀", "R_s");
+        sheet.UsedBy("ξ").Should().Equal("As");
+
+        FormulaSheetError cycle = FormulaSheet.Create([
+            KeyValuePair.Create("a", FormulaParser.Parse("b + 1").Root!),
+            KeyValuePair.Create("b", FormulaParser.Parse("2 × a").Root!),
+        ]).Error!;
+        cycle.Kind.Should().Be(FormulaSheetErrorKind.Cycle);
+        cycle.Cycle.Should().Equal("a", "b");
+    }
+
+    [Fact]
     public void AVocabularyOfOnesOwn()
     {
         SyntaxSymbol beam = SyntaxSymbol.CreateName("beam(", SymbolKind.Function);

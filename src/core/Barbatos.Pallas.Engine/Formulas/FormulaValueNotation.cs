@@ -58,6 +58,9 @@ public sealed class FormulaValueNotation : FormulaNotation
     public override string Symbol(FormulaName name) => _notation.Symbol(name);
 
     /// <inheritdoc/>
+    public override IReadOnlyList<FormulaSymbolPart>? DrawnSymbol(FormulaName name) => _notation.DrawnSymbol(name);
+
+    /// <inheritdoc/>
     public override string Table(FormulaName table, FormulaName key) => _notation.Table(table, key);
 
     /// <inheritdoc/>

@@ -34,5 +34,6 @@ public readonly record struct FormulaResult
 
     internal static FormulaResult Success(Value value) => new(value, null);
 
-    internal static FormulaResult Failure(FormulaErrorKind kind, SourceSpan span, string? name = null) => new(default, new FormulaError(kind, span, name));
+    internal static FormulaResult Failure(FormulaErrorKind kind, FormulaNode node, SourceSpan span, string? name = null) =>
+        new(default, new FormulaError(kind, node, span, name));
 }

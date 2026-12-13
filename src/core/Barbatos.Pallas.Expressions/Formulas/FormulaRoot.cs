@@ -10,7 +10,8 @@ namespace Barbatos.Pallas.Expressions;
 /// </summary>
 public sealed class FormulaRoot : FormulaLayout
 {
-    internal FormulaRoot(FormulaLayout radicand)
+    internal FormulaRoot(FormulaLayout radicand, FormulaNode node)
+        : base(node)
     {
         Radicand = radicand;
     }

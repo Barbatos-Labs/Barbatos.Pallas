@@ -26,6 +26,15 @@ public enum FormulaAtomKind
     /// <summary>The text between two arguments of a function: <c>, </c>.</summary>
     Separator = 4,
 
-    /// <summary>A value written in place of a name, when the formula is drawn with its values.</summary>
+    /// <summary>
+    /// A value written in place of a name, of a row of a table or of a part already calculated, when the formula is drawn
+    /// with its values or reduced.
+    /// </summary>
     Value = 5,
+
+    /// <summary>
+    /// A part of a symbol set lower and smaller than the line, after the piece before it: the <c>0</c> of h₀, the
+    /// <c>Ed</c> of <c>M_Ed</c> (<see cref="FormulaNotation.DrawnSymbol"/>).
+    /// </summary>
+    Subscript = 6,
 }

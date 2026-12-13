@@ -10,7 +10,8 @@ namespace Barbatos.Pallas.Expressions;
 /// </summary>
 public sealed class FormulaPower : FormulaLayout
 {
-    internal FormulaPower(FormulaLayout @base, FormulaLayout exponent)
+    internal FormulaPower(FormulaLayout @base, FormulaLayout exponent, FormulaNode node)
+        : base(node)
     {
         Base = @base;
         Exponent = exponent;

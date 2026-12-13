@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.Pallas Contributors.
 // All Rights Reserved.
 
+using Barbatos.Pallas.Expressions;
+
 namespace Barbatos.Pallas.Engine;
 
 /// <summary>
@@ -36,4 +38,11 @@ public enum FormulaErrorKind
 
     /// <summary>The text bound to the key names no row of the table: <c>table(T, k)</c>.</summary>
     MissingRow = 4,
+
+    /// <summary>
+    /// A name a formula of the sheet defines, whose formula gave no value: <c>xi</c> in <c>As = xi*Rb*b*h0/Rs</c> when
+    /// <c>xi = 1 - sqrt(1 - 2*am)</c> is outside its domain (<see cref="FormulaEvaluator.Calculate(FormulaSheet, FormulaBindings)"/>).
+    /// </summary>
+    /// <remarks>The error of that formula is its own result; the formulas that need it say only that it has no value.</remarks>
+    UncalculatedName = 5,
 }

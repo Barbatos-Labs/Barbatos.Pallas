@@ -130,12 +130,16 @@ public sealed class FormulaEvaluatorTests
 
     [Theory]
     [MemberData(nameof(Errors))]
-    public void AnError_HasItsKind_AndTheSpanOfWhatFailed(string text, FormulaErrorKind kind, int start, int length, string? name)
+    public void AnError_HasItsKind_TheSpanOfWhatFailed_AndItsNode(string text, FormulaErrorKind kind, int start, int length, string? name)
     {
-        FormulaResult result = Evaluate(text);
+        FormulaNode formula = FormulaParser.Parse(text).Root!;
+        FormulaResult result = FormulaEvaluator.Evaluate(formula, Bindings());
 
         result.Succeeded.Should().BeFalse();
-        result.Error.Should().Be(new FormulaError(kind, new SourceSpan(start, length), name));
+        FormulaError error = result.Error!.Value;
+        (error.Kind, error.Span, error.Name).Should().Be((kind, new SourceSpan(start, length), name));
+        FormulaTree.Nodes(formula).Should().Contain(error.Node, "the node is the part of the formula that failed");
+        error.Span.Should().Be(error.Node is FormulaBinary binary ? binary.OperatorSpan : error.Node.Span, "the span is the node's, or its operator's");
     }
 
     [Theory]
@@ -265,6 +269,8 @@ public sealed class FormulaEvaluatorTests
         Written("max(M, table(T, k)) + sum(L) + q + 1.5", notation).Should().Be("max(60·M; 1.2·T) + (0.1·L + 0.2·L + 0.3·L) + q̃ + 1,5");
         notation.ArgumentSeparator.Should().Be("; ");
         notation.Table(Name("U"), Name("k")).Should().Be("U{k}");
+        notation.DrawnSymbol(Name("h0")).Should().Equal(new FormulaSymbolPart("h", IsSubscript: false), new FormulaSymbolPart("0", IsSubscript: true));
+        notation.DrawnSymbol(Name("q")).Should().BeNull();
     }
 
     [Fact]
@@ -408,6 +414,9 @@ public sealed class FormulaEvaluatorTests
         public override string ArgumentSeparator => "; ";
 
         public override string Symbol(FormulaName name) => name.Name == "q" ? "q̃" : base.Symbol(name);
+
+        public override IReadOnlyList<FormulaSymbolPart>? DrawnSymbol(FormulaName name) =>
+            name.Name == "h0" ? [new("h", IsSubscript: false), new("0", IsSubscript: true)] : base.DrawnSymbol(name);
 
         public override string Table(FormulaName table, FormulaName key) => table.Name + "{" + key.Name + "}";
 

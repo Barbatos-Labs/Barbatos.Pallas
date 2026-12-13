@@ -149,6 +149,31 @@ public sealed class FormulaPrinterTests
         { "(x*y)+1", "Row[Fence[( Value(6) )], Operator( + ), Number(1)]" },
     };
 
+    public static TheoryData<string, string, string> LayoutNodes => new()
+    {
+        { "default", "a+b", "Row@a+b[Symbol(a)@a, Operator( + )@a+b, Symbol(b)@b]" },
+        { "default", "a*b*c", "Row@a*b*c[Symbol(a)@a, Operator( × )@a*b, Symbol(b)@b, Operator( × )@a*b*c, Symbol(c)@c]" },
+        { "default", "(a+b)/c", "Fraction@(a+b)/c[Row@a+b[Symbol(a)@a, Operator( + )@a+b, Symbol(b)@b] | Symbol(c)@c]" },
+        { "default", "-(a+b)", "Row@-(a+b)[Operator(−)@-(a+b), Fence@(a+b)[( Row@a+b[Symbol(a)@a, Operator( + )@a+b, Symbol(b)@b] )]]" },
+        { "default", "2.5e3", "Row@2.5e3[Number(2.5)@2.5e3, Operator( × )@2.5e3, Power@2.5e3[Number(10)@2.5e3 ^ Number(3)@2.5e3]]" },
+        { "default", "1e-6", "Power@1e-6[Number(10)@1e-6 ^ Row@1e-6[Operator(−)@1e-6, Number(6)@1e-6]]" },
+        { "default", "max(a,b)", "Row@max(a,b)[Word(max)@max(a,b), Fence@max(a,b)[( Row@max(a,b)[Symbol(a)@a, Separator(, )@max(a,b), Symbol(b)@b] )]]" },
+        { "default", "sqrt(x)", "Root@sqrt(x)[Symbol(x)@x]" },
+        { "default", "abs(-x)", "Fence@abs(-x)[| Row@-x[Operator(−)@-x, Symbol(x)@x] |]" },
+        { "default", "sum(L)", "Row@sum(L)[Operator(Σ )@sum(L), Symbol(L)@L]" },
+        { "default", "table(T,k)", "Symbol(T[k])@table(T,k)" },
+        { "default", "x^2", "Power@x^2[Symbol(x)@x ^ Number(2)@2]" },
+        { "values", "a-b", "Row@a-b[Value(2)@a, Operator( − )@a-b, Fence@b[( Value(−3)@b )]]" },
+        { "values", "sum(L)", "Fence@sum(L)[( Row@sum(L)[Value(1)@L, Operator( + )@sum(L), Fence@L[( Value(−2)@L )]] )]" },
+        { "values", "sum(E)", "Number(0)@sum(E)" },
+        { "values", "table(N,k)*a", "Row@table(N,k)*a[Fence@table(N,k)[( Value(−1)@table(N,k) )], Operator( × )@table(N,k)*a, Value(2)@a]" },
+        { "reduced", "(a+b)/c", "Fraction@(a+b)/c[Value(5)@a+b | Symbol(c)@c]" },
+        { "reduced", "c*(a-b)", "Row@c*(a-b)[Symbol(c)@c, Operator( × )@c*(a-b), Fence@(a-b)[( Value(−1)@(a-b) )]]" },
+        { "drawn", "M_Ed/(b*h0^2)", "Fraction@M_Ed/(b*h0^2)[Row@M_Ed[Symbol(M)@M_Ed, Subscript(Ed)@M_Ed] | Row@b*h0^2[Symbol(b)@b, Operator( × )@b*h0^2, Power@h0^2[Row@h0[Symbol(h)@h0, Subscript(0)@h0] ^ Number(2)@2]]]" },
+        { "drawn", "sum(Lst)", "Row@sum(Lst)[Operator(Σ )@sum(Lst), Symbol(L)@Lst, Subscript(st)@Lst]" },
+        { "drawn", "A_s_prime + blank + nul", "Row@A_s_prime+blank+nul[Symbol(A)@A_s_prime, Subscript(s)@A_s_prime, Symbol(′)@A_s_prime, Operator( + )@A_s_prime+blank, Symbol(blank)@blank, Operator( + )@A_s_prime+blank+nul, Symbol(nul)@nul]" },
+    };
+
     [Theory]
     [MemberData(nameof(Canonical))]
     public void Print_WritesOneTextPerTree(string text, string canonical)
@@ -219,6 +244,60 @@ public sealed class FormulaPrinterTests
         layout.Should().Be("Row[Word(max), Fence[( Row[Symbol(h₀), Separator(; ), Number(0,5)] )]]");
     }
 
+    [Theory]
+    [MemberData(nameof(LayoutNodes))]
+    public void Layout_GivesEveryBoxThePartItDraws(string notation, string text, string expected)
+    {
+        FormulaNotation with = notation switch
+        {
+            "values" => new Substitution(),
+            "reduced" => new Reduction(),
+            "drawn" => new Drawn(),
+            _ => FormulaNotation.Default,
+        };
+
+        DumpNodes(FormulaPrinter.Layout(FormulaParser.Parse(text).Root!, with)).Should().Be(expected);
+    }
+
+    [Fact]
+    public void Layout_DrawsASymbolInTheRunsTheNotationGives_AndPrintMathWritesItsSymbol()
+    {
+        FormulaNode formula = FormulaParser.Parse("M_Ed/(b*h0^2)").Root!;
+
+        Dump(FormulaPrinter.Layout(formula, new Drawn())).Should().Be(
+            "Fraction[Row[Symbol(M), Subscript(Ed)] | Row[Symbol(b), Operator( × ), Power[Row[Symbol(h), Subscript(0)] ^ Number(2)]]]");
+        FormulaPrinter.PrintMath(formula, new Drawn()).Should().Be("M_Ed / (b × h0²)", "the text is the symbol's");
+        Dump(FormulaPrinter.Layout(FormulaParser.Parse("h0 - nul").Root!, new Drawn())).Should().Be(
+            "Row[Symbol(h), Subscript(0), Operator( − ), Symbol(nul)]",
+            "a run without text is no run, and a name with no run is drawn as its symbol");
+    }
+
+    [Fact]
+    public void ARunOfASymbol_IsItsTextAndWhetherItIsLowered()
+    {
+        FormulaSymbolPart part = new("Ed", IsSubscript: true);
+
+        part.Text.Should().Be("Ed");
+        part.IsSubscript.Should().BeTrue();
+        part.Should().Be(new FormulaSymbolPart("Ed", IsSubscript: true));
+        part.Should().NotBe(part with { IsSubscript = false });
+    }
+
+    [Fact]
+    public void EveryFormula_LaysOut_InBoxesOfItsOwnParts_EachWithinTheBoxThatHoldsIt()
+    {
+        FormulaTexts.Formula.Sample(text =>
+        {
+            FormulaNode formula = FormulaParser.Parse(text).Root!;
+            HashSet<FormulaNode> parts = [.. FormulaTree.Nodes(formula)];
+            return new FormulaNotation[] { FormulaNotation.Default, new Substitution(), new OddParts(), new Drawn() }.All(notation =>
+            {
+                FormulaLayout layout = FormulaPrinter.Layout(formula, notation);
+                return ReferenceEquals(layout.Node, formula) && Within(layout, parts);
+            });
+        }, iter: 500, print: text => $"\"{text}\"");
+    }
+
     [Fact]
     public void ThePrinters_RefuseNull()
     {
@@ -247,6 +326,7 @@ public sealed class FormulaPrinterTests
         notation.RowOf(name, name).Should().BeNull();
         notation.ResultOf(table).Should().BeNull();
         notation.ResultOf(name).Should().BeNull();
+        notation.DrawnSymbol(name).Should().BeNull();
     }
 
     [Fact]
@@ -264,6 +344,7 @@ public sealed class FormulaPrinterTests
         ((Action)(() => notation.RowOf(null!, name))).Should().Throw<ArgumentNullException>().WithParameterName("table");
         ((Action)(() => notation.RowOf(name, null!))).Should().Throw<ArgumentNullException>().WithParameterName("key");
         ((Action)(() => notation.ResultOf(null!))).Should().Throw<ArgumentNullException>().WithParameterName("part");
+        ((Action)(() => notation.DrawnSymbol(null!))).Should().Throw<ArgumentNullException>().WithParameterName("name");
     }
 
     [Fact]
@@ -302,6 +383,39 @@ public sealed class FormulaPrinterTests
         FormulaFence fence => fence.Open.Length > 0 && fence.Close.Length > 0 && IsFlat(fence.Inner),
         _ => false,
     };
+
+    // Every box draws a part of the formula, within the part of the box that holds it.
+    private static bool Within(FormulaLayout layout, HashSet<FormulaNode> parts)
+    {
+        IEnumerable<FormulaLayout> children = layout switch
+        {
+            FormulaRow row => row.Items,
+            FormulaFraction fraction => [fraction.Numerator, fraction.Denominator],
+            FormulaPower power => [power.Base, power.Exponent],
+            FormulaRoot root => [root.Radicand],
+            FormulaFence fence => [fence.Inner],
+            _ => [],
+        };
+
+        return parts.Contains(layout.Node)
+            && children.All(child => layout.Node.Span.Contains(child.Node.Span) && Within(child, parts));
+    }
+
+    // The layout as Dump writes it, each box followed by the canonical text of the part it draws.
+    private static string DumpNodes(FormulaLayout layout)
+    {
+        string node = "@" + FormulaPrinter.Print(layout.Node);
+        return layout switch
+        {
+            FormulaAtom atom => $"{atom.Kind}({atom.Text}){node}",
+            FormulaRow row => $"Row{node}[{string.Join(", ", row.Items.Select(DumpNodes))}]",
+            FormulaFraction fraction => $"Fraction{node}[{DumpNodes(fraction.Numerator)} | {DumpNodes(fraction.Denominator)}]",
+            FormulaPower power => $"Power{node}[{DumpNodes(power.Base)} ^ {DumpNodes(power.Exponent)}]",
+            FormulaRoot root => $"Root{node}[{DumpNodes(root.Radicand)}]",
+            FormulaFence fence => $"Fence{node}[{fence.Open} {DumpNodes(fence.Inner)} {fence.Close}]",
+            _ => throw new InvalidOperationException("A layout of an unknown kind: " + layout.GetType().Name),
+        };
+    }
 
     private static string Dump(FormulaLayout layout)
     {
@@ -375,6 +489,21 @@ public sealed class FormulaPrinterTests
         public override string Table(FormulaName table, FormulaName key) => table.Name + "(" + key.Name + ")";
 
         public override string Number(FormulaNumber number) => number.Significand.Replace('.', ',');
+    }
+
+    /// <summary>Symbols drawn in runs, as a standard sets them: h₀, M with Ed lowered, A with s lowered and a prime after it.</summary>
+    private sealed class Drawn : FormulaNotation
+    {
+        public override IReadOnlyList<FormulaSymbolPart>? DrawnSymbol(FormulaName name) => name.Name switch
+        {
+            "h0" => [new("h", IsSubscript: false), new("0", IsSubscript: true)],
+            "M_Ed" => [new("M", IsSubscript: false), new("Ed", IsSubscript: true)],
+            "Lst" => [new("L", IsSubscript: false), new("st", IsSubscript: true)],
+            "A_s_prime" => [new("A", IsSubscript: false), new("s", IsSubscript: true), new("′", IsSubscript: false)],
+            "blank" => [new(string.Empty, IsSubscript: false), new(string.Empty, IsSubscript: true)],
+            "nul" => [default],
+            _ => null,
+        };
     }
 
     /// <summary>Values for some parts, known by their canonical text: a + b is 5 and a − b is −1, with or without parentheses.</summary>

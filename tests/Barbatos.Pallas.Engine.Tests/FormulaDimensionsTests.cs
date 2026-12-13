@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.Pallas Contributors.
 // All Rights Reserved.
 
+using System.Collections.Immutable;
 using Barbatos.Pallas.Expressions;
 using Barbatos.Pallas.Expressions.Tests.Support;
 using CsCheck;
@@ -388,11 +389,15 @@ public sealed class FormulaDimensionsTests
     [MemberData(nameof(Errors))]
     public void AnError_HasItsKind_TheSpanOfWhatDiffers_AndTheDimensionsFound(string text, FormulaDimensionErrorKind kind, int start, int length, string found, string expected, string? name)
     {
-        FormulaDimensionResult result = FormulaDimensions.Check(Parse(text), DimensionOf);
+        FormulaNode formula = Parse(text);
+        FormulaDimensionResult result = FormulaDimensions.Check(formula, DimensionOf);
 
         result.Succeeded.Should().BeFalse();
         result.Dimension.Should().Be(QuantityDimension.None);
-        result.Error.Should().Be(new FormulaDimensionError(kind, new SourceSpan(start, length), Read(UnitDimensions.SI, found), Read(UnitDimensions.SI, expected), name));
+        FormulaDimensionError error = result.Error!.Value;
+        (error with { Node = formula }).Should().Be(new FormulaDimensionError(kind, formula, new SourceSpan(start, length), Read(UnitDimensions.SI, found), Read(UnitDimensions.SI, expected), name));
+        FormulaTree.Nodes(formula).Should().Contain(error.Node, "the node is the part of the formula at fault");
+        error.Span.Should().Be(error.Node.Span, "only a product's operator stands for its node");
     }
 
     [Fact]
@@ -402,8 +407,9 @@ public sealed class FormulaDimensionsTests
 
         FormulaDimensions.Check(Parse("M/(b*h0^2)"), DimensionOf, stress).Should().Be(FormulaDimensions.Check(Parse("R_b"), DimensionOf));
         FormulaDimensions.Check(Parse("M/(b*h0^2)"), DimensionOf, stress).Dimension.Should().Be(stress);
-        FormulaDimensions.Check(Parse(" N*h "), DimensionOf, Force).Error.Should().Be(
-            new FormulaDimensionError(FormulaDimensionErrorKind.Mismatch, new SourceSpan(1, 3), Force * QuantityDimension.Length, Force));
+        FormulaNode moment = Parse(" N*h ");
+        FormulaDimensions.Check(moment, DimensionOf, Force).Error.Should().Be(
+            new FormulaDimensionError(FormulaDimensionErrorKind.Mismatch, moment, new SourceSpan(1, 3), Force * QuantityDimension.Length, Force));
         FormulaDimensions.Check(Parse("k"), DimensionOf, QuantityDimension.Length).Error!.Value.Kind.Should().Be(FormulaDimensionErrorKind.Mismatch);
         FormulaDimensions.Check(Parse("h + A_s"), DimensionOf, QuantityDimension.Length).Error!.Value.Kind.Should().Be(FormulaDimensionErrorKind.Unlike, "the first error is reported");
     }
@@ -429,8 +435,9 @@ public sealed class FormulaDimensionsTests
         Dictionary<string, string> units = new(StringComparer.Ordinal) { ["t"] = "mm", ["b_strip"] = "mm", ["R"] = "m", ["S"] = "-", ["n"] = "-" };
         QuantityDimension? Of(string name) => units.TryGetValue(name, out string? unit) ? Read(UnitDimensions.SI, unit) : null;
 
-        FormulaDimensions.Check(Parse("1000 * t^3 / 12"), Of, Read(UnitDimensions.SI, "mm⁴")).Error.Should().Be(
-            new FormulaDimensionError(FormulaDimensionErrorKind.Mismatch, new SourceSpan(0, 15), Read(UnitDimensions.SI, "mm³"), Read(UnitDimensions.SI, "mm⁴")));
+        FormulaNode strip = Parse("1000 * t^3 / 12");
+        FormulaDimensions.Check(strip, Of, Read(UnitDimensions.SI, "mm⁴")).Error.Should().Be(
+            new FormulaDimensionError(FormulaDimensionErrorKind.Mismatch, strip, new SourceSpan(0, 15), Read(UnitDimensions.SI, "mm³"), Read(UnitDimensions.SI, "mm⁴")));
         FormulaDimensions.Check(Parse("b_strip * t^3 / 12"), Of, Read(UnitDimensions.SI, "mm⁴")).Succeeded.Should().BeTrue();
         FormulaDimensions.Check(Parse("R^(2/3) * sqrt(S) / n"), Of, Read(UnitDimensions.SI, "m/s")).Error!.Value.Found.ToString().Should().Be("L^(2/3)");
         units["n"] = "s·m^(-1/3)";
@@ -458,12 +465,54 @@ public sealed class FormulaDimensionsTests
         QuantityDimension huge = QuantityDimension.Length.Pow(int.MaxValue).Pow(5000);
         QuantityDimension? Huge(string name) => name == "big" ? huge : DimensionOf(name);
 
-        FormulaDimensions.Check(Parse("big*big"), Huge).Error.Should().Be(
-            new FormulaDimensionError(FormulaDimensionErrorKind.IrregularExponent, new SourceSpan(3, 1), QuantityDimension.None, QuantityDimension.None));
+        FormulaNode product = Parse("big*big");
+        FormulaDimensions.Check(product, Huge).Error.Should().Be(
+            new FormulaDimensionError(FormulaDimensionErrorKind.IrregularExponent, product, new SourceSpan(3, 1), QuantityDimension.None, QuantityDimension.None));
         FormulaDimensions.Check(Parse("big/(1/big)"), Huge).Error!.Value.Span.Should().Be(new SourceSpan(3, 1));
-        FormulaDimensions.Check(Parse("big^2"), Huge).Error.Should().Be(
-            new FormulaDimensionError(FormulaDimensionErrorKind.IrregularExponent, new SourceSpan(4, 1), huge, QuantityDimension.None));
+        FormulaBinary power = (FormulaBinary)Parse("big^2");
+        FormulaDimensions.Check(power, Huge).Error.Should().Be(
+            new FormulaDimensionError(FormulaDimensionErrorKind.IrregularExponent, power.Right, new SourceSpan(4, 1), huge, QuantityDimension.None));
         FormulaDimensions.Check(Parse("big/big"), Huge).Dimension.Should().Be(QuantityDimension.None);
+    }
+
+    [Fact]
+    public void ASheet_IsCheckedInItsOrder_EachNameWithTheDimensionGiven_OrTheOneItsFormulaHas()
+    {
+        FormulaSheet sheet = Sheet(("area", "b*h"), ("W", "area*h/6"), ("sigma", "M/W"));
+        Dictionary<string, string> units = new(Units, StringComparer.Ordinal) { ["sigma"] = "MPa" };
+        List<string> asked = [];
+        QuantityDimension? Of(string name)
+        {
+            asked.Add(name);
+            return units.TryGetValue(name, out string? unit) ? Read(UnitDimensions.SI, unit) : null;
+        }
+
+        ImmutableArray<KeyValuePair<string, FormulaDimensionResult>> results = FormulaDimensions.Check(sheet, Of);
+
+        results.Select(result => result.Key).Should().Equal("area", "W", "sigma");
+        results.Select(result => result.Value.Dimension.ToString()).Should().Equal("L²", "L³", "L⁻¹·M·T⁻²");
+        results.Should().OnlyContain(result => result.Value.Succeeded);
+        asked.Should().Equal(["area", "b", "h", "W", "h", "sigma", "M"], "a name the sheet defines is asked once, for its own formula");
+    }
+
+    [Fact]
+    public void ANameWithADimensionGiven_HasIt_ForTheFormulasAfterIt_AndOneWithNoneIsUnknownWhenItsFormulaFails()
+    {
+        FormulaSheet sheet = Sheet(("d", "b + h"), ("e", "d*2"), ("z", "x*2"), ("y", "z + b"), ("u", "b + M"), ("v", "u*2"), ("w", "v + b"));
+        Dictionary<string, string> units = new(Units, StringComparer.Ordinal) { ["d"] = "mm²", ["z"] = "mm" };
+        QuantityDimension? Of(string name) => units.TryGetValue(name, out string? unit) ? Read(UnitDimensions.SI, unit) : null;
+        QuantityDimension length = QuantityDimension.Length;
+
+        Dictionary<string, FormulaDimensionResult> results = FormulaDimensions.Check(sheet, Of).ToDictionary(StringComparer.Ordinal);
+
+        results["d"].Error.Should().Be(new FormulaDimensionError(FormulaDimensionErrorKind.Mismatch, sheet["d"], new SourceSpan(0, 5), length, length.Pow(2)));
+        results["e"].Dimension.Should().Be(length.Pow(2), "d is in mm² for the formulas after it, and its mismatch is told once");
+        results["z"].Error!.Value.Name.Should().Be("x");
+        results["y"].Dimension.Should().Be(length, "z is in mm though its formula cannot be checked");
+        results["u"].Error!.Value.Kind.Should().Be(FormulaDimensionErrorKind.Unlike);
+        results["v"].Error.Should().Be(new FormulaDimensionError(
+            FormulaDimensionErrorKind.UnknownDimension, ((FormulaBinary)sheet["v"]).Left, new SourceSpan(0, 1), QuantityDimension.None, QuantityDimension.None, "u"));
+        results["w"].Error!.Value.Name.Should().Be("v", "a name with no dimension given is unknown after a formula that has none");
     }
 
     [Fact]
@@ -471,10 +520,12 @@ public sealed class FormulaDimensionsTests
     {
         FormulaNode formula = Parse("h");
 
-        ((Action)(() => FormulaDimensions.Check(null!, DimensionOf))).Should().Throw<ArgumentNullException>().WithParameterName("formula");
+        ((Action)(() => FormulaDimensions.Check((FormulaNode)null!, DimensionOf))).Should().Throw<ArgumentNullException>().WithParameterName("formula");
         ((Action)(() => FormulaDimensions.Check(formula, null!))).Should().Throw<ArgumentNullException>().WithParameterName("dimensionOf");
         ((Action)(() => FormulaDimensions.Check(null!, DimensionOf, QuantityDimension.Length))).Should().Throw<ArgumentNullException>().WithParameterName("formula");
         ((Action)(() => FormulaDimensions.Check(formula, null!, QuantityDimension.Length))).Should().Throw<ArgumentNullException>().WithParameterName("dimensionOf");
+        ((Action)(() => FormulaDimensions.Check((FormulaSheet)null!, DimensionOf))).Should().Throw<ArgumentNullException>().WithParameterName("sheet");
+        ((Action)(() => FormulaDimensions.Check(Sheet(("a", "h")), null!))).Should().Throw<ArgumentNullException>().WithParameterName("dimensionOf");
     }
 
     [Fact]
@@ -523,6 +574,13 @@ public sealed class FormulaDimensionsTests
         FormulaParseResult parsed = FormulaParser.Parse(text);
         parsed.Succeeded.Should().BeTrue(text + " reads");
         return parsed.Root!;
+    }
+
+    private static FormulaSheet Sheet(params (string Name, string Text)[] formulas)
+    {
+        FormulaSheetResult result = FormulaSheet.Create(formulas.Select(formula => KeyValuePair.Create(formula.Name, Parse(formula.Text))));
+        result.Error.Should().BeNull();
+        return result.Sheet!;
     }
 
     private static QuantityDimension Read(UnitDimensions units, string unit)

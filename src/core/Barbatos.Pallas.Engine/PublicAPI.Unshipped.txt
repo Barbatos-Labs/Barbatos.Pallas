@@ -9,18 +9,20 @@ Barbatos.Pallas.Engine.FormulaBindings.Number(string! name, decimal value) -> Ba
 Barbatos.Pallas.Engine.FormulaBindings.Table(string! name, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, Barbatos.Pallas.Engine.Value>>! rows) -> Barbatos.Pallas.Engine.FormulaBindings!
 Barbatos.Pallas.Engine.FormulaBindings.Table(string! name, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, decimal>>! rows) -> Barbatos.Pallas.Engine.FormulaBindings!
 Barbatos.Pallas.Engine.FormulaDimensionError
-Barbatos.Pallas.Engine.FormulaDimensionError.Deconstruct(out Barbatos.Pallas.Engine.FormulaDimensionErrorKind Kind, out Barbatos.Pallas.Expressions.SourceSpan Span, out Barbatos.Pallas.Engine.QuantityDimension Found, out Barbatos.Pallas.Engine.QuantityDimension Expected, out string? Name) -> void
+Barbatos.Pallas.Engine.FormulaDimensionError.Deconstruct(out Barbatos.Pallas.Engine.FormulaDimensionErrorKind Kind, out Barbatos.Pallas.Expressions.FormulaNode! Node, out Barbatos.Pallas.Expressions.SourceSpan Span, out Barbatos.Pallas.Engine.QuantityDimension Found, out Barbatos.Pallas.Engine.QuantityDimension Expected, out string? Name) -> void
 Barbatos.Pallas.Engine.FormulaDimensionError.Equals(Barbatos.Pallas.Engine.FormulaDimensionError other) -> bool
 Barbatos.Pallas.Engine.FormulaDimensionError.Expected.get -> Barbatos.Pallas.Engine.QuantityDimension
 Barbatos.Pallas.Engine.FormulaDimensionError.Expected.init -> void
 Barbatos.Pallas.Engine.FormulaDimensionError.FormulaDimensionError() -> void
-Barbatos.Pallas.Engine.FormulaDimensionError.FormulaDimensionError(Barbatos.Pallas.Engine.FormulaDimensionErrorKind Kind, Barbatos.Pallas.Expressions.SourceSpan Span, Barbatos.Pallas.Engine.QuantityDimension Found, Barbatos.Pallas.Engine.QuantityDimension Expected, string? Name = null) -> void
+Barbatos.Pallas.Engine.FormulaDimensionError.FormulaDimensionError(Barbatos.Pallas.Engine.FormulaDimensionErrorKind Kind, Barbatos.Pallas.Expressions.FormulaNode! Node, Barbatos.Pallas.Expressions.SourceSpan Span, Barbatos.Pallas.Engine.QuantityDimension Found, Barbatos.Pallas.Engine.QuantityDimension Expected, string? Name = null) -> void
 Barbatos.Pallas.Engine.FormulaDimensionError.Found.get -> Barbatos.Pallas.Engine.QuantityDimension
 Barbatos.Pallas.Engine.FormulaDimensionError.Found.init -> void
 Barbatos.Pallas.Engine.FormulaDimensionError.Kind.get -> Barbatos.Pallas.Engine.FormulaDimensionErrorKind
 Barbatos.Pallas.Engine.FormulaDimensionError.Kind.init -> void
 Barbatos.Pallas.Engine.FormulaDimensionError.Name.get -> string?
 Barbatos.Pallas.Engine.FormulaDimensionError.Name.init -> void
+Barbatos.Pallas.Engine.FormulaDimensionError.Node.get -> Barbatos.Pallas.Expressions.FormulaNode!
+Barbatos.Pallas.Engine.FormulaDimensionError.Node.init -> void
 Barbatos.Pallas.Engine.FormulaDimensionError.Span.get -> Barbatos.Pallas.Expressions.SourceSpan
 Barbatos.Pallas.Engine.FormulaDimensionError.Span.init -> void
 Barbatos.Pallas.Engine.FormulaDimensionErrorKind
@@ -38,14 +40,16 @@ Barbatos.Pallas.Engine.FormulaDimensionResult.FormulaDimensionResult() -> void
 Barbatos.Pallas.Engine.FormulaDimensionResult.Succeeded.get -> bool
 Barbatos.Pallas.Engine.FormulaDimensions
 Barbatos.Pallas.Engine.FormulaError
-Barbatos.Pallas.Engine.FormulaError.Deconstruct(out Barbatos.Pallas.Engine.FormulaErrorKind Kind, out Barbatos.Pallas.Expressions.SourceSpan Span, out string? Name) -> void
+Barbatos.Pallas.Engine.FormulaError.Deconstruct(out Barbatos.Pallas.Engine.FormulaErrorKind Kind, out Barbatos.Pallas.Expressions.FormulaNode! Node, out Barbatos.Pallas.Expressions.SourceSpan Span, out string? Name) -> void
 Barbatos.Pallas.Engine.FormulaError.Equals(Barbatos.Pallas.Engine.FormulaError other) -> bool
 Barbatos.Pallas.Engine.FormulaError.FormulaError() -> void
-Barbatos.Pallas.Engine.FormulaError.FormulaError(Barbatos.Pallas.Engine.FormulaErrorKind Kind, Barbatos.Pallas.Expressions.SourceSpan Span, string? Name = null) -> void
+Barbatos.Pallas.Engine.FormulaError.FormulaError(Barbatos.Pallas.Engine.FormulaErrorKind Kind, Barbatos.Pallas.Expressions.FormulaNode! Node, Barbatos.Pallas.Expressions.SourceSpan Span, string? Name = null) -> void
 Barbatos.Pallas.Engine.FormulaError.Kind.get -> Barbatos.Pallas.Engine.FormulaErrorKind
 Barbatos.Pallas.Engine.FormulaError.Kind.init -> void
 Barbatos.Pallas.Engine.FormulaError.Name.get -> string?
 Barbatos.Pallas.Engine.FormulaError.Name.init -> void
+Barbatos.Pallas.Engine.FormulaError.Node.get -> Barbatos.Pallas.Expressions.FormulaNode!
+Barbatos.Pallas.Engine.FormulaError.Node.init -> void
 Barbatos.Pallas.Engine.FormulaError.Span.get -> Barbatos.Pallas.Expressions.SourceSpan
 Barbatos.Pallas.Engine.FormulaError.Span.init -> void
 Barbatos.Pallas.Engine.FormulaErrorKind
@@ -54,6 +58,7 @@ Barbatos.Pallas.Engine.FormulaErrorKind.MissingRow = 4 -> Barbatos.Pallas.Engine
 Barbatos.Pallas.Engine.FormulaErrorKind.OutOfDomain = 1 -> Barbatos.Pallas.Engine.FormulaErrorKind
 Barbatos.Pallas.Engine.FormulaErrorKind.OutOfRange = 2 -> Barbatos.Pallas.Engine.FormulaErrorKind
 Barbatos.Pallas.Engine.FormulaErrorKind.UnboundName = 3 -> Barbatos.Pallas.Engine.FormulaErrorKind
+Barbatos.Pallas.Engine.FormulaErrorKind.UncalculatedName = 5 -> Barbatos.Pallas.Engine.FormulaErrorKind
 Barbatos.Pallas.Engine.FormulaEvaluator
 Barbatos.Pallas.Engine.FormulaResult
 Barbatos.Pallas.Engine.FormulaResult.Equals(Barbatos.Pallas.Engine.FormulaResult other) -> bool
@@ -61,6 +66,14 @@ Barbatos.Pallas.Engine.FormulaResult.Error.get -> Barbatos.Pallas.Engine.Formula
 Barbatos.Pallas.Engine.FormulaResult.FormulaResult() -> void
 Barbatos.Pallas.Engine.FormulaResult.Succeeded.get -> bool
 Barbatos.Pallas.Engine.FormulaResult.Value.get -> Barbatos.Pallas.Engine.Value
+Barbatos.Pallas.Engine.FormulaSheetCalculation
+Barbatos.Pallas.Engine.FormulaSheetCalculation.Changed.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Engine.FormulaSheetCalculation.Names.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Engine.FormulaSheetCalculation.Recalculate(Barbatos.Pallas.Engine.FormulaBindings! inputs) -> Barbatos.Pallas.Engine.FormulaSheetCalculation!
+Barbatos.Pallas.Engine.FormulaSheetCalculation.ResultOf(string! name) -> Barbatos.Pallas.Engine.FormulaResult
+Barbatos.Pallas.Engine.FormulaSheetCalculation.Sheet.get -> Barbatos.Pallas.Expressions.FormulaSheet!
+Barbatos.Pallas.Engine.FormulaSheetCalculation.ToBindings() -> Barbatos.Pallas.Engine.FormulaBindings!
+Barbatos.Pallas.Engine.FormulaSheetCalculation.TryGetResult(string! name, out Barbatos.Pallas.Engine.FormulaResult result) -> bool
 Barbatos.Pallas.Engine.FormulaStep
 Barbatos.Pallas.Engine.FormulaStep.Node.get -> Barbatos.Pallas.Expressions.FormulaNode!
 Barbatos.Pallas.Engine.FormulaStep.Stage.get -> int
@@ -91,6 +104,7 @@ override Barbatos.Pallas.Engine.FormulaDimensionResult.GetHashCode() -> int
 override Barbatos.Pallas.Engine.FormulaError.GetHashCode() -> int
 override Barbatos.Pallas.Engine.FormulaResult.GetHashCode() -> int
 override Barbatos.Pallas.Engine.FormulaStepNotation.ArgumentSeparator.get -> string!
+override Barbatos.Pallas.Engine.FormulaStepNotation.DrawnSymbol(Barbatos.Pallas.Expressions.FormulaName! name) -> System.Collections.Generic.IReadOnlyList<Barbatos.Pallas.Expressions.FormulaSymbolPart>?
 override Barbatos.Pallas.Engine.FormulaStepNotation.Number(Barbatos.Pallas.Expressions.FormulaNumber! number) -> string!
 override Barbatos.Pallas.Engine.FormulaStepNotation.ResultOf(Barbatos.Pallas.Expressions.FormulaNode! part) -> Barbatos.Pallas.Expressions.FormulaValueText?
 override Barbatos.Pallas.Engine.FormulaStepNotation.RowOf(Barbatos.Pallas.Expressions.FormulaName! table, Barbatos.Pallas.Expressions.FormulaName! key) -> Barbatos.Pallas.Expressions.FormulaValueText?
@@ -99,6 +113,7 @@ override Barbatos.Pallas.Engine.FormulaStepNotation.Table(Barbatos.Pallas.Expres
 override Barbatos.Pallas.Engine.FormulaStepNotation.ValueOf(Barbatos.Pallas.Expressions.FormulaName! name) -> Barbatos.Pallas.Expressions.FormulaValueText?
 override Barbatos.Pallas.Engine.FormulaStepNotation.ValuesOf(Barbatos.Pallas.Expressions.FormulaName! list) -> System.Collections.Generic.IReadOnlyList<Barbatos.Pallas.Expressions.FormulaValueText!>?
 override Barbatos.Pallas.Engine.FormulaValueNotation.ArgumentSeparator.get -> string!
+override Barbatos.Pallas.Engine.FormulaValueNotation.DrawnSymbol(Barbatos.Pallas.Expressions.FormulaName! name) -> System.Collections.Generic.IReadOnlyList<Barbatos.Pallas.Expressions.FormulaSymbolPart>?
 override Barbatos.Pallas.Engine.FormulaValueNotation.Number(Barbatos.Pallas.Expressions.FormulaNumber! number) -> string!
 override Barbatos.Pallas.Engine.FormulaValueNotation.RowOf(Barbatos.Pallas.Expressions.FormulaName! table, Barbatos.Pallas.Expressions.FormulaName! key) -> Barbatos.Pallas.Expressions.FormulaValueText?
 override Barbatos.Pallas.Engine.FormulaValueNotation.Symbol(Barbatos.Pallas.Expressions.FormulaName! name) -> string!
@@ -113,8 +128,11 @@ static Barbatos.Pallas.Engine.FormulaDimensionResult.operator !=(Barbatos.Pallas
 static Barbatos.Pallas.Engine.FormulaDimensionResult.operator ==(Barbatos.Pallas.Engine.FormulaDimensionResult left, Barbatos.Pallas.Engine.FormulaDimensionResult right) -> bool
 static Barbatos.Pallas.Engine.FormulaDimensions.Check(Barbatos.Pallas.Expressions.FormulaNode! formula, System.Func<string!, Barbatos.Pallas.Engine.QuantityDimension?>! dimensionOf) -> Barbatos.Pallas.Engine.FormulaDimensionResult
 static Barbatos.Pallas.Engine.FormulaDimensions.Check(Barbatos.Pallas.Expressions.FormulaNode! formula, System.Func<string!, Barbatos.Pallas.Engine.QuantityDimension?>! dimensionOf, Barbatos.Pallas.Engine.QuantityDimension expected) -> Barbatos.Pallas.Engine.FormulaDimensionResult
+static Barbatos.Pallas.Engine.FormulaDimensions.Check(Barbatos.Pallas.Expressions.FormulaSheet! sheet, System.Func<string!, Barbatos.Pallas.Engine.QuantityDimension?>! dimensionOf) -> System.Collections.Immutable.ImmutableArray<System.Collections.Generic.KeyValuePair<string!, Barbatos.Pallas.Engine.FormulaDimensionResult>>
 static Barbatos.Pallas.Engine.FormulaError.operator !=(Barbatos.Pallas.Engine.FormulaError left, Barbatos.Pallas.Engine.FormulaError right) -> bool
 static Barbatos.Pallas.Engine.FormulaError.operator ==(Barbatos.Pallas.Engine.FormulaError left, Barbatos.Pallas.Engine.FormulaError right) -> bool
+static Barbatos.Pallas.Engine.FormulaEvaluator.Calculate(Barbatos.Pallas.Expressions.FormulaSheet! sheet, Barbatos.Pallas.Engine.FormulaBindings! inputs) -> Barbatos.Pallas.Engine.FormulaSheetCalculation!
+static Barbatos.Pallas.Engine.FormulaEvaluator.Calculate(Barbatos.Pallas.Expressions.FormulaSheet! sheet, Barbatos.Pallas.Engine.FormulaBindings! inputs, System.Collections.Generic.IEnumerable<string!>! names) -> Barbatos.Pallas.Engine.FormulaSheetCalculation!
 static Barbatos.Pallas.Engine.FormulaEvaluator.Evaluate(Barbatos.Pallas.Expressions.FormulaNode! formula, Barbatos.Pallas.Engine.FormulaBindings! bindings) -> Barbatos.Pallas.Engine.FormulaResult
 static Barbatos.Pallas.Engine.FormulaEvaluator.Trace(Barbatos.Pallas.Expressions.FormulaNode! formula, Barbatos.Pallas.Engine.FormulaBindings! bindings) -> Barbatos.Pallas.Engine.FormulaTrace!
 static Barbatos.Pallas.Engine.FormulaResult.operator !=(Barbatos.Pallas.Engine.FormulaResult left, Barbatos.Pallas.Engine.FormulaResult right) -> bool

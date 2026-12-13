@@ -59,9 +59,12 @@ internal sealed class FormulaDimensionCheck
             : null;
     }
 
-    private Part? Fail(FormulaDimensionErrorKind kind, SourceSpan span, QuantityDimension found, QuantityDimension expected, string? name = null)
+    private Part? Fail(FormulaDimensionErrorKind kind, FormulaNode node, QuantityDimension found, QuantityDimension expected, string? name = null) =>
+        Fail(kind, node, node.Span, found, expected, name);
+
+    private Part? Fail(FormulaDimensionErrorKind kind, FormulaNode node, SourceSpan span, QuantityDimension found, QuantityDimension expected, string? name = null)
     {
-        Error = new FormulaDimensionError(kind, span, found, expected, name);
+        Error = new FormulaDimensionError(kind, node, span, found, expected, name);
         return null;
     }
 
@@ -69,7 +72,7 @@ internal sealed class FormulaDimensionCheck
     {
         QuantityDimension? dimension = _dimensionOf(name.Name);
         return dimension is null
-            ? Fail(FormulaDimensionErrorKind.UnknownDimension, name.Span, QuantityDimension.None, QuantityDimension.None, name.Name)
+            ? Fail(FormulaDimensionErrorKind.UnknownDimension, name, QuantityDimension.None, QuantityDimension.None, name.Name)
             : new Part(dimension.Value, Literal: false);
     }
 
@@ -105,7 +108,7 @@ internal sealed class FormulaDimensionCheck
 
         return before.Literal || before.Dimension == term.Dimension
             ? term
-            : Fail(FormulaDimensionErrorKind.Unlike, node.Span, term.Dimension, before.Dimension);
+            : Fail(FormulaDimensionErrorKind.Unlike, node, term.Dimension, before.Dimension);
     }
 
     private Part? Product(Part left, Part right, FormulaBinary binary)
@@ -114,7 +117,7 @@ internal sealed class FormulaDimensionCheck
             ? left.Dimension.Product(right.Dimension)
             : left.Dimension.Quotient(right.Dimension);
         return dimension is null
-            ? Fail(FormulaDimensionErrorKind.IrregularExponent, binary.OperatorSpan, QuantityDimension.None, QuantityDimension.None)
+            ? Fail(FormulaDimensionErrorKind.IrregularExponent, binary, binary.OperatorSpan, QuantityDimension.None, QuantityDimension.None)
             : new Part(dimension.Value, left.Literal && right.Literal);
     }
 
@@ -122,7 +125,7 @@ internal sealed class FormulaDimensionCheck
     {
         if (!exponent.Dimension.IsNone)
         {
-            return Fail(FormulaDimensionErrorKind.NotDimensionless, node.Span, exponent.Dimension, QuantityDimension.None);
+            return Fail(FormulaDimensionErrorKind.NotDimensionless, node, exponent.Dimension, QuantityDimension.None);
         }
 
         if (power.Dimension.IsNone)
@@ -132,13 +135,13 @@ internal sealed class FormulaDimensionCheck
 
         if (!exponent.Literal)
         {
-            return Fail(FormulaDimensionErrorKind.VariableExponent, node.Span, power.Dimension, QuantityDimension.None);
+            return Fail(FormulaDimensionErrorKind.VariableExponent, node, power.Dimension, QuantityDimension.None);
         }
 
         (long Numerator, long Denominator)? fraction = Fraction(node);
         QuantityDimension? raised = fraction is null ? null : power.Dimension.Power(fraction.Value.Numerator, fraction.Value.Denominator);
         return raised is null
-            ? Fail(FormulaDimensionErrorKind.IrregularExponent, node.Span, power.Dimension, QuantityDimension.None)
+            ? Fail(FormulaDimensionErrorKind.IrregularExponent, node, power.Dimension, QuantityDimension.None)
             : new Part(raised.Value, Literal: false);
     }
 
@@ -170,7 +173,7 @@ internal sealed class FormulaDimensionCheck
             "abs" or "floor" or "ceil" => x,
             "sqrt" => Root(x, node),
             "min" or "max" => Extreme(arguments, call),
-            _ => x.Dimension.IsNone ? x : Fail(FormulaDimensionErrorKind.NotDimensionless, node.Span, x.Dimension, QuantityDimension.None),
+            _ => x.Dimension.IsNone ? x : Fail(FormulaDimensionErrorKind.NotDimensionless, node, x.Dimension, QuantityDimension.None),
         };
     }
 
@@ -178,7 +181,7 @@ internal sealed class FormulaDimensionCheck
     {
         QuantityDimension? root = x.Dimension.Power(1, 2);
         return root is null
-            ? Fail(FormulaDimensionErrorKind.IrregularExponent, node.Span, x.Dimension, QuantityDimension.None)
+            ? Fail(FormulaDimensionErrorKind.IrregularExponent, node, x.Dimension, QuantityDimension.None)
             : new Part(root.Value, x.Literal);
     }
 

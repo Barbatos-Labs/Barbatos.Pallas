@@ -320,6 +320,31 @@ IEnumerable<string> stages = Enumerable.Range(0, trace.Stages).Select(stage => F
 trace.Result.Value.ToDecimal();      // 0.203758830504225, from the root as calculated, not as written
 ```
 
+A calculation sheet is a chain of formulas, each defining a name from the names before it. `FormulaSheet` of
+Barbatos.Pallas.Expressions orders them once, and `FormulaEvaluator.Calculate` calculates them one after another,
+each value passed on as the engine holds it, so that a chain is as precise as one formula. A formula that fails is its
+own error, a formula that uses its name fails at that use, and the rest is calculated. A calculation keeps a copy of
+its inputs, so a view edits one set of bindings as the user types, and `Recalculate` calculates the sheet again with
+them and names the values that changed, which are all it needs to draw again:
+
+```csharp
+FormulaSheet sheet = FormulaSheet.Create([
+    KeyValuePair.Create("am", FormulaParser.Parse("M / (Rb*b*h0^2)").Root!),
+    KeyValuePair.Create("xi", FormulaParser.Parse("1 - sqrt(1 - 2*am)").Root!),
+    KeyValuePair.Create("As", FormulaParser.Parse("xi*Rb*b*h0/Rs").Root!),
+]).Sheet!;
+FormulaBindings section = new FormulaBindings()
+    .Number("M", 150_000_000m).Number("Rb", 14.5m).Number("b", 220m).Number("h0", 360m).Number("Rs", 350m);
+
+FormulaSheetCalculation calculation = FormulaEvaluator.Calculate(sheet, section);
+calculation.ResultOf("As").Value.ToDecimal();   // 1562.52319269688 mm², 15 digits from the root on
+
+FormulaSheetCalculation larger = calculation.Recalculate(section.Number("M", 250_000_000m));
+larger.Changed;                                 // ["M", "am", "xi", "As"]
+larger.ResultOf("xi").Error!.Value.Kind;        // FormulaErrorKind.OutOfDomain: 1 - 2*am is below 0
+larger.ResultOf("As").Error!.Value.Kind;        // FormulaErrorKind.UncalculatedName, at the xi it uses
+```
+
 ## Plugins and data
 
 Scientific constants, unit conversions and atomic weights come from data sets, such as those of

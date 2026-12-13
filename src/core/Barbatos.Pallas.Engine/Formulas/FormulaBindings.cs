@@ -137,6 +137,36 @@ public sealed class FormulaBindings
         return this;
     }
 
+    /// <summary>A copy of these bindings, to which a sheet binds what it calculates without touching the ones it was given.</summary>
+    internal FormulaBindings Copy()
+    {
+        FormulaBindings copy = new();
+        foreach (KeyValuePair<string, Value> number in _numbers)
+        {
+            copy._numbers.Add(number.Key, number.Value);
+        }
+
+        foreach (KeyValuePair<string, ImmutableArray<Value>> list in _lists)
+        {
+            copy._lists.Add(list.Key, list.Value);
+        }
+
+        foreach (KeyValuePair<string, FrozenDictionary<string, Value>> table in _tables)
+        {
+            copy._tables.Add(table.Key, table.Value);
+        }
+
+        foreach (KeyValuePair<string, string> key in _keys)
+        {
+            copy._keys.Add(key.Key, key.Value);
+        }
+
+        return copy;
+    }
+
+    /// <summary>Unbinds a number: a name a sheet defines is the value of its formula, never one given.</summary>
+    internal void Unbind(string name) => _numbers.Remove(name);
+
     internal bool TryGetNumber(string name, out Value value) => _numbers.TryGetValue(name, out value);
 
     internal bool TryGetList(string name, out ImmutableArray<Value> values) => _lists.TryGetValue(name, out values);
@@ -145,7 +175,7 @@ public sealed class FormulaBindings
 
     internal bool TryGetKey(string name, [NotNullWhen(true)] out string? key) => _keys.TryGetValue(name, out key);
 
-    private static string NameOf(string name)
+    internal static string NameOf(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         return name.IsNormalized(NormalizationForm.FormC) ? name : name.Normalize(NormalizationForm.FormC);

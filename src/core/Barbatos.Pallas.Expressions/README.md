@@ -101,7 +101,29 @@ FormulaParser.Parse("2a + 1").Diagnostic;
 ```
 
 A `FormulaNotation` says how names, numbers and tables read - a symbol for a name, a decimal comma, `"; "` between
-arguments - and can write values in place of names. Barbatos.Pallas.Engine evaluates the tree (`FormulaEvaluator`).
+arguments - and can write values in place of names, or draw part of a symbol as a subscript, the `Ed` of `M_Ed`. Every
+box of a layout knows the part of the formula it draws (`FormulaLayout.Node`), so that a view can mark the part an
+error is about. Barbatos.Pallas.Engine evaluates the tree (`FormulaEvaluator`).
+
+A chain of formulas that define names from one another is a `FormulaSheet`, which finds when it is made the order
+they calculate in, the inputs they need, and a name defined twice or that needs its own value:
+
+```csharp
+FormulaSheet sheet = FormulaSheet.Create([
+    KeyValuePair.Create("As", FormulaParser.Parse("ξ × R_b × b × h₀ / R_s").Root!),
+    KeyValuePair.Create("ξ", FormulaParser.Parse("1 - sqrt(1 - 2 × α_m)").Root!),
+    KeyValuePair.Create("α_m", FormulaParser.Parse("M / (R_b × b × h₀^2)").Root!),
+]).Sheet!;
+
+sheet.Names;                                           // ["α_m", "ξ", "As"]: each after the names it uses
+sheet.Inputs;                                          // ["M", "R_b", "b", "h₀", "R_s"]
+sheet.UsedBy("ξ");                                     // ["As"]: the formulas a change of ξ reaches
+
+FormulaSheet.Create([
+    KeyValuePair.Create("a", FormulaParser.Parse("b + 1").Root!),
+    KeyValuePair.Create("b", FormulaParser.Parse("2 × a").Root!),
+]).Error!.Cycle;                                       // ["a", "b"]: a needs b, which needs a
+```
 
 ## Guarantees
 

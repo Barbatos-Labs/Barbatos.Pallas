@@ -7,14 +7,16 @@ namespace Barbatos.Pallas.Expressions;
 
 /// <summary>
 /// What <see cref="FormulaPrinter.PrintMath"/> and <see cref="FormulaPrinter.Layout"/> cannot know from the tree: how each
-/// name and each written number reads, what separates the arguments of a function, and, for a formula printed with its
-/// values, the value that stands in place of each name and of each part already calculated.
+/// name and each written number reads, which part of a symbol is drawn as a subscript, what separates the arguments of a
+/// function, and, for a formula printed with its values, the value that stands in place of each name and of each part
+/// already calculated.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The tree knows a name as it was written, <c>gamma_f</c>, and a number as text, <c>1000</c>. A rule pack knows that the
 /// name reads <c>γf</c> on a calculation sheet and a locale that the number reads <c>1 000</c>, and that a comma is its
-/// decimal mark, which makes <c>; </c> the separator of arguments. A notation says so by overriding these members;
+/// decimal mark, which makes <c>; </c> the separator of arguments, and a standard that <c>γf</c> is drawn γ with a
+/// subscript f (<see cref="DrawnSymbol"/>). A notation says so by overriding these members;
 /// <see cref="Default"/> writes every name and number as written and separates arguments with <c>, </c>.
 /// </para>
 /// <para>
@@ -49,6 +51,25 @@ public class FormulaNotation
     {
         ArgumentNullException.ThrowIfNull(name);
         return name.Name;
+    }
+
+    /// <summary>
+    /// Returns how the symbol of a name is drawn by <see cref="FormulaPrinter.Layout"/>: in runs, each on the line or set
+    /// lower as a subscript; or <see langword="null"/> to draw <see cref="Symbol"/> on the line.
+    /// </summary>
+    /// <param name="name">The name, of role <see cref="FormulaNameRole.Number"/> or <see cref="FormulaNameRole.List"/>.</param>
+    /// <returns>The runs in order, <c>h</c> and a subscript <c>0</c> for <c>h0</c>; by default <see langword="null"/>.</returns>
+    /// <remarks>
+    /// A standard sets part of a symbol lower, h₀ or <c>M_Ed</c>, and the text of <see cref="Symbol"/> cannot say which
+    /// part: a notation that knows says so here, and keeps the two alike, since <see cref="FormulaPrinter.PrintMath"/>
+    /// writes <see cref="Symbol"/>. Each run is drawn as a <see cref="FormulaAtom"/> of kind
+    /// <see cref="FormulaAtomKind.Symbol"/> or <see cref="FormulaAtomKind.Subscript"/>, the runs of one name side by side
+    /// in a row; a run with no text is no run, and a name with no run that has text is drawn as <see cref="Symbol"/>.
+    /// </remarks>
+    public virtual IReadOnlyList<FormulaSymbolPart>? DrawnSymbol(FormulaName name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return null;
     }
 
     /// <summary>Returns how a row of a table, <c>table(T, k)</c>, reads: by default <c>T[k]</c>.</summary>

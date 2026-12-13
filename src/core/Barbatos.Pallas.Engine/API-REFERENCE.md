@@ -60,6 +60,7 @@ of its names (`UnitDimensions`, `QuantityDimension`) (docs/FORMULAS.md).
 | [`FormulaBindings`](#formulabindings-class) | The values a formula is evaluated with: numbers, lists that `sum` adds up, and the tables and keys that `table` reads a row of. |
 | [`FormulaDimensions`](#formuladimensions-class) | Checks the dimension of a formula read by `FormulaParser` from the dimensions of its names: that it adds only like quantities, and that it has the dimension its unit says (docs/FORMULAS.md §5). |
 | [`FormulaEvaluator`](#formulaevaluator-class) | Evaluates a formula read by `FormulaParser` with the values bound to its names, under the precision rule of the engine (docs/FORMULAS.md §4). |
+| [`FormulaSheetCalculation`](#formulasheetcalculation-class) | A sheet of formulas calculated with the values of its inputs (`FormulaEvaluator.Calculate(FormulaSheet, FormulaBindings)`): the result of each formula, and the names whose values changed since the calculation before. |
 | [`FormulaStep`](#formulastep-class) | One step of the calculation of a formula: an operation and the value it gave (`FormulaEvaluator.Trace`). |
 | [`FormulaStepNotation`](#formulastepnotation-class) | A `FormulaNotation` that writes the values of steps of a calculation in place of the parts they calculate, as a calculation sheet reduces a long formula: `1 − √(1 − 2 × 0.183)` becomes `1 − √(0.634)` with the steps of stage 2 and below, and `1 − 0.796` with those of stage 3. |
 | [`FormulaTrace`](#formulatrace-class) | The calculation of a formula step by step (`FormulaEvaluator.Trace`): its result, and the value of every operation on the way to it. |
@@ -578,6 +579,8 @@ An exponent is a pure number, and a quantity with a dimension is raised only to 
   Finds the dimension of a formula, from the dimension of each name it uses as a number, a list or a table - `null` for a name whose dimension is not known, often `UnitDimensions.TryParse` of the unit kept beside the name. A formula written in numbers alone is a pure number.
 - **`Check(FormulaNode formula, Func<string, QuantityDimension?> dimensionOf, QuantityDimension expected)`** *(static)* → `FormulaDimensionResult`
   Checks that a formula has the dimension expected of it, the dimension of its unit: the result is that dimension, or why the formula has none or another (`FormulaDimensionErrorKind.Mismatch` for another). A formula written in numbers alone has the expected dimension.
+- **`Check(FormulaSheet sheet, Func<string, QuantityDimension?> dimensionOf)`** *(static)* → `ImmutableArray<KeyValuePair<string, FormulaDimensionResult>>`
+  Checks every formula of a sheet, in its order, against the dimension of the name it defines - `dimensionOf` gives the dimensions of the names the sheet defines too, or `null` where none is known - and returns the result of each with its name. A name with a dimension given has it, its formula must have it, and the formulas after it use that dimension whether its formula has it or not, so a mismatch is told once; a name with none given takes the dimension its formula has, and one whose formula has none either is unknown to the formulas after it (`FormulaDimensionErrorKind.UnknownDimension`). A sheet needs the units of its inputs and of its results, not of every name between.
 
 ---
 
@@ -607,6 +610,43 @@ Evaluation stops at the first error, operands from left to right, and returns it
   Evaluates a formula step by step, keeping the value of every operation on the way to its result: the same calculation
   as `Evaluate`'s, operation for operation, for a calculation sheet to show a long formula in stages
   (`FormulaStepNotation`).
+- **`Calculate(FormulaSheet sheet, FormulaBindings inputs)`** *(static)* → `FormulaSheetCalculation`
+  Calculates every formula of a sheet, in its order, with the values of its inputs: each as `Evaluate` calculates it, with the values of the formulas before it bound to their names as the engine holds them. A formula that fails does not stop the others: those that use its name fail with `FormulaErrorKind.UncalculatedName`. `FormulaSheetCalculation.Recalculate` calculates the sheet again with other inputs.
+- **`Calculate(FormulaSheet sheet, FormulaBindings inputs, IEnumerable<string> names)`** *(static)* → `FormulaSheetCalculation`
+  Calculates the formulas of some names of a sheet, and those of the names they need, in its order. A sheet may hold alternatives, a formula for each case a standard distinguishes, of which an application calculates the one that applies: the others need inputs it does not have, and would fail for want of them. A name no formula of the sheet defines is an `ArgumentException`.
+
+---
+
+### `FormulaSheetCalculation` Class
+
+A sheet of formulas calculated with the values of its inputs (`FormulaEvaluator.Calculate(FormulaSheet, FormulaBindings)`): the result of each formula, and the names whose values changed since the calculation before.
+
+```csharp
+public sealed class FormulaSheetCalculation
+```
+
+#### Remarks
+
+The formulas are calculated in the order of the sheet, each by `FormulaEvaluator.Evaluate` with the inputs and the values of the formulas before it. A value passes from one formula to the next as the engine holds it, never printed, rounded or turned into a `double` on the way, so a chain is as precise as one formula: `am`, exact in `decimal`, enters `xi = 1 - sqrt(1 - 2*am)` exact. A formula that fails is its own result, the formulas that use its name fail with `FormulaErrorKind.UncalculatedName` at that use, and the others are calculated: one rule out of its domain leaves the rest of the sheet to check.
+
+A name the sheet defines is the value of its formula, never an input: one bound in the inputs is not read. A calculation is immutable and safe to share between threads; `Recalculate` makes the next one, and says which names it changed.
+
+#### Properties
+
+- **`Sheet`** (`FormulaSheet`): Gets the sheet.
+- **`Names`** (`ImmutableArray<string>`): Gets the names calculated, in the order of the sheet: all it defines, or those asked for and the names their formulas need.
+- **`Changed`** (`ImmutableArray<string>`): Gets the names whose values are not those of the calculation before, inputs first and then the names calculated, in the order of the sheet; on a first calculation, every input the formulas use and every name calculated. What a view tells its bindings of: a formula printed with its values is drawn again when its name or one it uses (`FormulaSheet.Uses`) is in it. Values are compared as the engine holds them, not only as numbers: 1.0 and 1.00 differ, since they print apart, and so do two equal numbers of which one carries an exact form, √2, that later operations calculate through. An input bound again to the same value is no change.
+
+#### Methods
+
+- **`ResultOf(string name)`** → `FormulaResult`
+  Returns the result of the formula of a name calculated: its value, or why there is none. A name not calculated is an `ArgumentException`.
+- **`TryGetResult(string name, out FormulaResult result)`** → `bool`
+  Gets the result of the formula of a name, if it was calculated.
+- **`ToBindings()`** → `FormulaBindings`
+  Returns the values of the calculation as new bindings, which the caller may change: the inputs, and the value of every formula that gave one bound to its name. They print a formula of the sheet with its values (`FormulaValueNotation`) and trace its steps (`FormulaEvaluator.Trace`) as it was calculated.
+- **`Recalculate(FormulaBindings inputs)`** → `FormulaSheetCalculation`
+  Calculates the same names again with other inputs - all of them, as for a first calculation, not only those that changed - and tells which values changed (`Changed`). Every formula is calculated again: a sheet of three takes about 10 µs and one of a hundred about 0.13 ms (docs/ARCHITECTURE.md §9), so a calculation that skipped the formulas whose inputs did not change would save less than a frame.
 
 ---
 
@@ -661,6 +701,8 @@ A step is written as the value the calculation holds, in the format given, and t
 
 - **`Symbol(FormulaName name)`** *(override)* → `string`
   Returns how a name reads in the notation it was given.
+- **`DrawnSymbol(FormulaName name)`** *(override)* → `IReadOnlyList<FormulaSymbolPart>?`
+  Returns the runs a name is drawn in, in the notation it was given.
 - **`Table(FormulaName table, FormulaName key)`** *(override)* → `string`
   Returns how a row of a table reads in the notation it was given.
 - **`Number(FormulaNumber number)`** *(override)* → `string`
@@ -723,6 +765,8 @@ A name that is not bound is written as its symbol. How names and numbers read ot
 
 - **`Symbol(FormulaName name)`** *(override)* → `string`
   Returns how a name reads in the notation it was given.
+- **`DrawnSymbol(FormulaName name)`** *(override)* → `IReadOnlyList<FormulaSymbolPart>?`
+  Returns the runs a name is drawn in, in the notation it was given.
 - **`Table(FormulaName table, FormulaName key)`** *(override)* → `string`
   Returns how a row of a table reads in the notation it was given.
 - **`Number(FormulaNumber number)`** *(override)* → `string`
@@ -1535,6 +1579,7 @@ Of `OutOfDomain`: the calculator takes the real root of a negative number for an
 - **`OutOfRange`** (`2`): A result beyond the range of `double`, about ±1.8×10³⁰⁸: `exp(1000)`, `1e200*1e200`; or a number written beyond it, `1e400`.
 - **`UnboundName`** (`3`): A name the bindings do not hold in the role the formula uses it in: a number, a list, a table or a key.
 - **`MissingRow`** (`4`): The text bound to the key names no row of the table: `table(T, k)`.
+- **`UncalculatedName`** (`5`): A name a formula of the sheet defines, whose formula gave no value: `xi` in `As = xi*Rb*b*h0/Rs` when `xi = 1 - sqrt(1 - 2*am)` is outside its domain (`FormulaEvaluator.Calculate(FormulaSheet, FormulaBindings)`).
 
 ---
 
@@ -1921,7 +1966,7 @@ Errors are returned rather than thrown, so a plugin function reports a Math ERRO
 
 ### `FormulaDimensionError` Struct
 
-Why a formula has no dimension, or not the one expected of it, and where in its text.
+Why a formula has no dimension, or not the one expected of it, and where: the part of its tree, and the place in its text.
 
 ```csharp
 public readonly struct FormulaDimensionError : IEquatable<FormulaDimensionError>
@@ -1929,12 +1974,13 @@ public readonly struct FormulaDimensionError : IEquatable<FormulaDimensionError>
 
 #### Constructors
 
-- **`FormulaDimensionError(FormulaDimensionErrorKind Kind, SourceSpan Span, QuantityDimension Found, QuantityDimension Expected, string? Name = null)`**
-  Why a formula has no dimension, or not the one expected of it, and where in its text.
+- **`FormulaDimensionError(FormulaDimensionErrorKind Kind, FormulaNode Node, SourceSpan Span, QuantityDimension Found, QuantityDimension Expected, string? Name = null)`**
+  Why a formula has no dimension, or not the one expected of it, and where: the part of its tree, and the place in its text.
 
 #### Properties
 
 - **`Kind`** (`FormulaDimensionErrorKind`, init): What went wrong.
+- **`Node`** (`FormulaNode`, init): The part of the formula at fault, whose span `Span` is but for a product that leaves the range, whose operator it is. A drawing marks the boxes that lie within it (`FormulaLayout.Node`).
 - **`Span`** (`SourceSpan`, init): Where: the name of `FormulaDimensionErrorKind.UnknownDimension`; the term or the argument that differs from those before it, for `FormulaDimensionErrorKind.Unlike`; the exponent or the argument with a dimension, for `FormulaDimensionErrorKind.NotDimensionless`; the exponent, or the argument of `sqrt`, for `FormulaDimensionErrorKind.VariableExponent` and `FormulaDimensionErrorKind.IrregularExponent`, and the operator of a product that leaves the range; the whole formula, for `FormulaDimensionErrorKind.Mismatch`.
 - **`Found`** (`QuantityDimension`, init): The dimension found: of the term or argument that differs, of the exponent or argument with a dimension, of the quantity raised to a power, or of the formula; `QuantityDimension.None` for an unknown dimension and a product beyond the range.
 - **`Expected`** (`QuantityDimension`, init): The dimension it should have had: that of the terms or arguments before it, or the one expected of the formula; `QuantityDimension.None` otherwise.
@@ -1964,7 +2010,7 @@ Errors are returned rather than thrown: a formula whose units disagree is a find
 
 ### `FormulaError` Struct
 
-Why a formula gives no value, and where in its text.
+Why a formula gives no value, and where: the part of its tree, and the place in its text.
 
 ```csharp
 public readonly struct FormulaError : IEquatable<FormulaError>
@@ -1972,14 +2018,15 @@ public readonly struct FormulaError : IEquatable<FormulaError>
 
 #### Constructors
 
-- **`FormulaError(FormulaErrorKind Kind, SourceSpan Span, string? Name = null)`**
-  Why a formula gives no value, and where in its text.
+- **`FormulaError(FormulaErrorKind Kind, FormulaNode Node, SourceSpan Span, string? Name = null)`**
+  Why a formula gives no value, and where: the part of its tree, and the place in its text.
 
 #### Properties
 
 - **`Kind`** (`FormulaErrorKind`, init): What went wrong.
-- **`Span`** (`SourceSpan`, init): Where: the operator of a failed operation, the call of a failed function or of a missing row, the name that is not bound, the number that cannot be read.
-- **`Name`** (`string?`, init): The name that is not bound, or the table that has no such row; otherwise `null`.
+- **`Node`** (`FormulaNode`, init): The part of the formula that failed: the operation (`FormulaBinary`), the call of a function or of a missing row (`FormulaCall`), the name that is not bound or not calculated (`FormulaName`), the number that cannot be read (`FormulaNumber`). A drawing marks the boxes that lie within it (`FormulaLayout.Node`).
+- **`Span`** (`SourceSpan`, init): Where in the text, for a cursor: the operator of a failed operation, and otherwise the span of `Node`.
+- **`Name`** (`string?`, init): The name that is not bound or not calculated, or the table that has no such row; otherwise `null`.
 
 ---
 
@@ -2192,7 +2239,8 @@ Formulas, the expressions a design code or a calculation sheet writes, have a la
 length, no implicit multiplication and the precedence of programming languages (docs/FORMULAS.md). `FormulaParser`
 reads one into a tree of `FormulaNode`s, and `FormulaPrinter` writes it back in canonical form, in the notation of
 mathematics or as a `FormulaLayout` to draw, the way a `FormulaNotation` says. Reading never throws for input either:
-an error is a `FormulaDiagnostic`.
+an error is a `FormulaDiagnostic`. A chain of formulas that define names from one another is a `FormulaSheet`, which
+finds the order they calculate in, their inputs, and a name defined twice or that needs its own value.
 
 ### Classes
 
@@ -2203,7 +2251,7 @@ an error is a `FormulaDiagnostic`.
 | [`CellRange`](#cellrange-class) | A Spreadsheet range such as `A1:B5`, the argument of `Sum(` and its siblings. |
 | [`CellReference`](#cellreference-class) | A Spreadsheet cell reference: `A1`, `$A1`, `A$1` or `$A$1`. |
 | [`ExpressionParser`](#expressionparser-class) | Reads Canonical Linear Syntax into a syntax tree, following the calculation priority of the reference calculator (manual p. 168). |
-| [`FormulaAtom`](#formulaatom-class) | A piece of text of a drawn formula: a symbol, a number, an operator, a function name, a separator or a value. |
+| [`FormulaAtom`](#formulaatom-class) | A piece of text of a drawn formula: a symbol or a run of one, a number, an operator, a function name, a separator or a value. |
 | [`FormulaBinary`](#formulabinary-class) | Two operands and the operator between them: `a+b`, `M/(b*h0^2)`. |
 | [`FormulaCall`](#formulacall-class) | A function and its arguments: `max(a, b)`, `sqrt(x)`, `sum(L)`, `table(T, k)`. |
 | [`FormulaFence`](#formulafence-class) | Brackets as tall as what they hold: the parentheses the author wrote, those of a function's arguments, the bars of an absolute value. |
@@ -2214,7 +2262,7 @@ an error is a `FormulaDiagnostic`.
 | [`FormulaName`](#formulaname-class) | A name in a formula: a number it is evaluated with, or the list, the table or the key a function argument names. |
 | [`FormulaNegation`](#formulanegation-class) | A minus sign before an operand: `-x`, and `-x^2`, which is `-(x^2)`. |
 | [`FormulaNode`](#formulanode-class) | A node of the immutable tree of a formula. |
-| [`FormulaNotation`](#formulanotation-class) | What `FormulaPrinter.PrintMath` and `FormulaPrinter.Layout` cannot know from the tree: how each name and each written number reads, what separates the arguments of a function, and, for a formula printed with its values, the value that stands in place of each name. |
+| [`FormulaNotation`](#formulanotation-class) | What `FormulaPrinter.PrintMath` and `FormulaPrinter.Layout` cannot know from the tree: how each name and each written number reads, which part of a symbol is drawn as a subscript, what separates the arguments of a function, and, for a formula printed with its values, the value that stands in place of each name. |
 | [`FormulaNumber`](#formulanumber-class) | A number as written in a formula: `12`, `0.50`, `1e6`, `2.5E-3`. |
 | [`FormulaParser`](#formulaparser-class) | Reads a formula: named numbers, lists, tables and keys combined by operators of standard precedence and by functions, as the rules of a design code or an accounting policy write them (docs/FORMULAS.md). |
 | [`FormulaParseResult`](#formulaparseresult-class) | The result of reading a formula: its tree and the names it uses, or the first error. |
@@ -2222,6 +2270,9 @@ an error is a `FormulaDiagnostic`.
 | [`FormulaPrinter`](#formulaprinter-class) | Writes the tree of a formula back as text in canonical form, as text in the notation of mathematics, or as a layout to draw (docs/FORMULAS.md §3). |
 | [`FormulaRoot`](#formularoot-class) | A square root: the radical sign with a bar over what is under it. |
 | [`FormulaRow`](#formularow-class) | Pieces of a drawn formula side by side, read from left to right: `a + b` is a row of three. |
+| [`FormulaSheet`](#formulasheet-class) | Formulas that define names from one another, as the formulas of a calculation sheet do, in the order they are calculated: each after the formulas of the names it uses (docs/FORMULAS.md §7). |
+| [`FormulaSheetError`](#formulasheeterror-class) | Why formulas do not make a sheet, and where (`FormulaSheet.Create`). |
+| [`FormulaSheetResult`](#formulasheetresult-class) | The result of making a sheet of formulas: the sheet, or the first reason there is none (`FormulaSheet.Create`). |
 | [`FormulaSyntax`](#formulasyntax-class) | What the text of a formula may call beyond numbers, names and operators: the functions it allows. |
 | [`FormulaValueText`](#formulavaluetext-class) | A value written in place of a name when a formula is printed with its values (`FormulaNotation.ValueOf`). |
 | [`FunctionCall`](#functioncall-class) | A function with its arguments: `sin(30)`, `log(2,16)`, `Σ(x+1,1,5)`. |
@@ -2252,6 +2303,7 @@ an error is a `FormulaDiagnostic`.
 | [`FormulaErrorCode`](#formulaerrorcode-enum) | Why the text of a formula cannot be read (docs/FORMULAS.md §2). |
 | [`FormulaNameRole`](#formulanamerole-enum) | What a name stands for in a formula, which decides what it is bound to when the formula is evaluated; also what an argument of a `FormulaFunction` must be. |
 | [`FormulaOperator`](#formulaoperator-enum) | The binary operators of a formula (docs/FORMULAS.md §1). |
+| [`FormulaSheetErrorKind`](#formulasheeterrorkind-enum) | Why formulas do not make a sheet (`FormulaSheet.Create`). |
 | [`NumberBase`](#numberbase-enum) | The base a Base-N prefix gives to the literal after it (`d10`, `h10`, `b10`, `o10`). |
 | [`PostfixOperator`](#postfixoperator-enum) | An operator written after its operand. |
 | [`RelationOperator`](#relationoperator-enum) | A relational operator in a Verify expression. Relations bind looser than every other operator. |
@@ -2265,6 +2317,7 @@ an error is a `FormulaDiagnostic`.
 |-------|-------------|
 | [`ExpressionLexer`](#expressionlexer-struct) | Splits Canonical Linear Syntax into tokens, without allocating. |
 | [`FormulaDiagnostic`](#formuladiagnostic-struct) | Why the text of a formula cannot be read, and where. |
+| [`FormulaSymbolPart`](#formulasymbolpart-struct) | A run of the symbol of a name as it is drawn: on the line, or set lower and smaller as a subscript (`FormulaNotation.DrawnSymbol`). |
 | [`SourceSpan`](#sourcespan-struct) | A range of characters in the text that was parsed. |
 | [`SyntaxContext`](#syntaxcontext-struct) | The circumstances an expression is read in. |
 | [`SyntaxDiagnostic`](#syntaxdiagnostic-struct) | The first error found in an expression, and where it is. |
@@ -2379,7 +2432,7 @@ Parsing never throws for bad input: it stops at the first error and reports it w
 
 ### `FormulaAtom` Class
 
-A piece of text of a drawn formula: a symbol, a number, an operator, a function name, a separator or a value.
+A piece of text of a drawn formula: a symbol or a run of one, a number, an operator, a function name, a separator or a value.
 
 ```csharp
 public sealed class FormulaAtom : FormulaLayout
@@ -2387,7 +2440,7 @@ public sealed class FormulaAtom : FormulaLayout
 
 #### Properties
 
-- **`Text`** (`string`): Gets the text, as `FormulaPrinter.PrintMath` writes it.
+- **`Text`** (`string`): Gets the text, as `FormulaPrinter.PrintMath` writes it; a run of a symbol as `FormulaNotation.DrawnSymbol` gives it.
 - **`Kind`** (`FormulaAtomKind`): Gets what the text is.
 
 ---
@@ -2537,7 +2590,13 @@ public abstract class FormulaLayout
 
 The layout says what goes where and leaves fonts, sizes and lines to the program that draws it. It is built from the same tree that is evaluated, so a drawing can never show a formula other than the one calculated, and its text is word for word what `FormulaPrinter.PrintMath` writes, except where the drawing makes a sign unneeded: a quotient is a `FormulaFraction` without its `/`, and the parentheses written around a whole numerator, denominator, exponent or root are dropped, being drawn already.
 
+Every box knows the part of the formula it draws (`FormulaLayout.Node`), so that a drawing can say what is under the pointer, mark the part an error or a step is about, and tell a name from the value written in its place. A symbol is drawn in the runs the notation gives, part of it set as a subscript (`FormulaNotation.DrawnSymbol`).
+
 The set of layouts is closed - `FormulaAtom`, `FormulaRow`, `FormulaFraction`, `FormulaPower`, `FormulaRoot` and `FormulaFence` - so a `switch` over them is complete.
+
+#### Properties
+
+- **`Node`** (`FormulaNode`): Gets the part of the formula the box draws. A name, a number and a part already calculated are drawn as boxes of their own node, signs and fences included: the symbol `h0` or the value written in its place, the 2.5, × and 10³ of `2.5e3`. An operation is drawn as a box of its node that holds the boxes of its operands: the row `a + b`, the fraction, the power, the root, the bars of `abs`, the name, parentheses and separators of a function. A value of a list that `sum` adds up is a box of the list's name, and a row of a table one of the call `table(T, k)`. The boxes that draw a part of the formula are those whose node lies within it, its `FormulaNode.Span` holding theirs (`SourceSpan.Contains`): rows are merged, so in `a × b × c` the two products share one row, and `a × b` is the three boxes of its span.
 
 ---
 
@@ -2592,7 +2651,7 @@ The set of node types is closed - `FormulaNumber`, `FormulaName`, `FormulaGroup`
 
 ### `FormulaNotation` Class
 
-What `FormulaPrinter.PrintMath` and `FormulaPrinter.Layout` cannot know from the tree: how each name and each written number reads, what separates the arguments of a function, and, for a formula printed with its values, the value that stands in place of each name and of each part already calculated.
+What `FormulaPrinter.PrintMath` and `FormulaPrinter.Layout` cannot know from the tree: how each name and each written number reads, which part of a symbol is drawn as a subscript, what separates the arguments of a function, and, for a formula printed with its values, the value that stands in place of each name and of each part already calculated.
 
 ```csharp
 public class FormulaNotation
@@ -2615,6 +2674,8 @@ A formula is printed reduced, as a calculation sheet shows the stages of a long 
 
 - **`Symbol(FormulaName name)`** *(virtual)* → `string`
   Returns how a name used as a number or as a list reads: by default the name as written.
+- **`DrawnSymbol(FormulaName name)`** *(virtual)* → `IReadOnlyList<FormulaSymbolPart>?`
+  Returns how the symbol of a name is drawn by `FormulaPrinter.Layout`: in runs, each on the line or set lower as a subscript - `h` and a subscript `0` for `h0` -, or `null`, by default, to draw `Symbol` on the line. A standard sets part of a symbol lower, h₀ or `M_Ed`, and the text of `Symbol` cannot say which part: a notation that knows says so here, and keeps the two alike, since `FormulaPrinter.PrintMath` writes `Symbol`. Each run is drawn as a `FormulaAtom` of kind `FormulaAtomKind.Symbol` or `FormulaAtomKind.Subscript`; a run with no text is no run, and a name with no run that has text is drawn as `Symbol`.
 - **`Table(FormulaName table, FormulaName key)`** *(virtual)* → `string`
   Returns how a row of a table, `table(T, k)`, reads: by default `T[k]`.
 - **`Number(FormulaNumber number)`** *(virtual)* → `string`
@@ -2777,6 +2838,85 @@ A row holds at least two pieces and never another row: rows are merged, so `a ×
 #### Properties
 
 - **`Items`** (`ImmutableArray<FormulaLayout>`): Gets the pieces, from left to right.
+
+---
+
+### `FormulaSheet` Class
+
+Formulas that define names from one another, as the formulas of a calculation sheet do, in the order they are calculated: each after the formulas of the names it uses (docs/FORMULAS.md §7).
+
+```csharp
+public sealed class FormulaSheet
+```
+
+#### Remarks
+
+A design check is a chain of formulas: `am = M/(Rb*b*h0^2)`, then `xi = 1 - sqrt(1 - 2*am)`, then `As = xi*Rb*b*h0/Rs`. A sheet holds them by the name each defines and finds, once and when it is made, what an application would otherwise work out by hand for every edit: the order to calculate them in, a name defined twice, a name that depends on its own value through others. The names its formulas use and none defines are its inputs (`Inputs`, `Lists`, `Tables`, `Keys`), which each calculation binds.
+
+The order is the order the formulas are given in wherever that order calculates, and a formula needed earlier is moved to just before the first that needs it: a sheet written in order is calculated, and printed, as written.
+
+A sheet holds no values. It is made once, when its formulas are read, and calculated as often as its inputs change (`FormulaEvaluator.Calculate`, in Barbatos.Pallas.Engine). It is immutable, and safe to share between threads.
+
+#### Properties
+
+- **`Names`** (`ImmutableArray<string>`): Gets the names the formulas define, in the order they are calculated.
+- **`Inputs`** (`ImmutableArray<string>`): Gets the names the formulas use as numbers and none defines, each once, in the order they first appear in the formulas taken in the order they are calculated: the numbers a calculation is given.
+- **`Lists`** (`ImmutableArray<string>`): Gets the names the formulas use as lists, inside `sum`, each once, in the order they first appear. A formula defines a number, so each is given to a calculation, as `Tables` and `Keys` are.
+- **`Tables`** (`ImmutableArray<string>`): Gets the names the formulas use as tables, inside `table`, each once, in the order they first appear.
+- **`Keys`** (`ImmutableArray<string>`): Gets the names the formulas use as keys, inside `table`, each once, in the order they first appear.
+
+#### Indexers
+
+- **`this[string name]`** (`FormulaNode`): Gets the formula that defines a name; a name no formula of the sheet defines is a `KeyNotFoundException`.
+
+#### Methods
+
+- **`Create(IEnumerable<KeyValuePair<string, FormulaNode>> formulas)`** *(static)* → `FormulaSheetResult`
+  Makes a sheet of formulas, each name with the formula that defines it - the `FormulaParseResult.Root` of a text that was read - in the order the sheet is written in. A name is compared after Unicode normalization (form C), as a formula reads it. The result is the sheet, or the first reason the formulas make none: a name defined twice, in the order given; a name used as a list, a table or a key that a formula defines; a cycle. A null or empty name is an `ArgumentException`.
+- **`TryGetFormula(string name, out FormulaNode? formula)`** → `bool`
+  Gets the formula that defines a name, if a formula of the sheet does.
+- **`Uses(string name)`** → `ImmutableArray<string>`
+  Returns the names the formula of a name uses, defined or not and in any role, each once, in the order they first appear in it; none for a name no formula defines, an input.
+- **`UsedBy(string name)`** → `ImmutableArray<string>`
+  Returns the names whose formulas use a name, an input or a name defined, in the order they are calculated: the formulas a change of its value reaches first.
+
+---
+
+### `FormulaSheetError` Class
+
+Why formulas do not make a sheet, and where (`FormulaSheet.Create`).
+
+```csharp
+public sealed class FormulaSheetError
+```
+
+#### Properties
+
+- **`Kind`** (`FormulaSheetErrorKind`): Gets what is wrong.
+- **`Name`** (`string`): Gets the name whose formula is at fault: the name defined a second time, the name whose formula closes the cycle, or the name whose formula uses a defined name as a list, a table or a key.
+- **`Node`** (`FormulaNode`): Gets where in that formula: the whole formula given second for the name; the use of the name that closes the cycle; the use of the defined name as a list, a table or a key.
+- **`Span`** (`SourceSpan`): Gets where in the text of that formula, the span of `Node`.
+- **`Cycle`** (`ImmutableArray<string>`): Gets the names of a cycle, from the first reached: the formula of each uses the next, and that of the last, which is `Name`, uses the first. Empty for any other error.
+
+---
+
+### `FormulaSheetResult` Class
+
+The result of making a sheet of formulas: the sheet, or the first reason there is none (`FormulaSheet.Create`).
+
+```csharp
+public sealed class FormulaSheetResult
+```
+
+#### Remarks
+
+Errors are returned rather than thrown: formulas come from data, a rule pack or a file, and a cycle among them is a finding to report where they are written, not a fault of the program that reads them.
+
+#### Properties
+
+- **`Sheet`** (`FormulaSheet?`): Gets the sheet, or `null` when the formulas do not make one.
+- **`Error`** (`FormulaSheetError?`): Gets the first error, or `null` when the formulas make a sheet.
+- **`Succeeded`** (`bool`): Gets a value indicating whether `Sheet` holds a sheet.
 
 ---
 
@@ -3270,7 +3410,8 @@ public enum FormulaAtomKind
 - **`Operator`** (`2`): An operator with the spaces around it, `×` between two spaces, or a sign: `−`, `Σ`, the `/` of a raised quotient.
 - **`Word`** (`3`): The name of a function written as a word: `max`, `ln`, `sin`.
 - **`Separator`** (`4`): The text between two arguments of a function: a comma and a space.
-- **`Value`** (`5`): A value written in place of a name, when the formula is drawn with its values.
+- **`Value`** (`5`): A value written in place of a name, of a row of a table or of a part already calculated, when the formula is drawn with its values or reduced.
+- **`Subscript`** (`6`): A part of a symbol set lower and smaller than the line, after the piece before it: the `0` of h₀, the `Ed` of `M_Ed` (`FormulaNotation.DrawnSymbol`).
 
 ---
 
@@ -3332,6 +3473,22 @@ public enum FormulaOperator
 - **`Multiply`** (`2`): `*`, also written `×`, `·` or `⋅`.
 - **`Divide`** (`3`): `/`, also written `÷`.
 - **`Power`** (`4`): `^`, right-associative and binding tighter than a sign: `-x^2` is `-(x^2)`.
+
+---
+
+### `FormulaSheetErrorKind` Enum
+
+Why formulas do not make a sheet (`FormulaSheet.Create`).
+
+```csharp
+public enum FormulaSheetErrorKind
+```
+
+#### Fields
+
+- **`DuplicateName`** (`0`): Two formulas define one name.
+- **`Cycle`** (`1`): A name whose formula needs its own value, directly or through the formulas of the names it uses: `a = b + 1` with `b = 2*a`, or `a = a + 1`. No order calculates it.
+- **`NotANumber`** (`2`): A name a formula defines, which is a number, used as a list, a table or a key: `sum(a)` where a formula defines `a`.
 
 ---
 
@@ -3534,6 +3691,30 @@ public readonly struct FormulaDiagnostic : IEquatable<FormulaDiagnostic>
 
 ---
 
+### `FormulaSymbolPart` Struct
+
+A run of the symbol of a name as it is drawn: on the line, or set lower and smaller as a subscript (`FormulaNotation.DrawnSymbol`).
+
+```csharp
+public readonly struct FormulaSymbolPart : IEquatable<FormulaSymbolPart>
+```
+
+#### Remarks
+
+A standard writes a symbol in runs: h₀ is `h` and a subscript `0`, the area of compressed reinforcement `A′` and a subscript `s`; a symbol may hold several subscripts, and text after one. Each run is drawn as a `FormulaAtom` of kind `FormulaAtomKind.Symbol` or `FormulaAtomKind.Subscript`.
+
+#### Constructors
+
+- **`FormulaSymbolPart(string Text, bool IsSubscript)`**
+  A run of the symbol of a name as it is drawn: on the line, or set lower and smaller as a subscript.
+
+#### Properties
+
+- **`Text`** (`string`, init): The characters of the run: `h`, or the `0` of h₀.
+- **`IsSubscript`** (`bool`, init): Whether the run is set lower and smaller than the line, after the run before it.
+
+---
+
 ### `SourceSpan` Struct
 
 A range of characters in the text that was parsed.
@@ -3561,6 +3742,8 @@ Every token, syntax node and diagnostic carries a span, because the calculator p
 
 - **`Covering(SourceSpan start, SourceSpan end)`** *(static)* → `SourceSpan`
   Creates the span that starts at `start` and ends at `end`.
+- **`Contains(SourceSpan other)`** → `bool`
+  Returns whether another span, in the same text, lies within this one, its first and last characters included. The spans of a tree nest as its nodes do, so a node lies within another exactly when its span does: how a drawing finds the boxes of the part of a formula an error is about (`FormulaLayout.Node`).
 
 ---
 

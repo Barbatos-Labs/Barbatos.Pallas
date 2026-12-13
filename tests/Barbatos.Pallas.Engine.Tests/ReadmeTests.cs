@@ -266,6 +266,29 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void Sheets()
+    {
+        FormulaSheet sheet = FormulaSheet.Create([
+            KeyValuePair.Create("am", FormulaParser.Parse("M / (Rb*b*h0^2)").Root!),
+            KeyValuePair.Create("xi", FormulaParser.Parse("1 - sqrt(1 - 2*am)").Root!),
+            KeyValuePair.Create("As", FormulaParser.Parse("xi*Rb*b*h0/Rs").Root!),
+        ]).Sheet!;
+        FormulaBindings section = new FormulaBindings()
+            .Number("M", 150_000_000m).Number("Rb", 14.5m).Number("b", 220m).Number("h0", 360m).Number("Rs", 350m);
+
+        FormulaSheetCalculation calculation = FormulaEvaluator.Calculate(sheet, section);
+        // am and 1 - 2*am are exact in decimal; the root holds 15 significant digits, and so does every value calculated
+        // from it: the exact As is 1562.52319269687851….
+        calculation.ResultOf("As").Value.ToDecimal().Should().Be(1562.52319269688m);
+
+        FormulaSheetCalculation larger = calculation.Recalculate(section.Number("M", 250_000_000m));
+        larger.Changed.Should().Equal("M", "am", "xi", "As");
+        larger.ResultOf("xi").Error!.Value.Kind.Should().Be(FormulaErrorKind.OutOfDomain);
+        larger.ResultOf("As").Error!.Value.Kind.Should().Be(FormulaErrorKind.UncalculatedName);
+        larger.ResultOf("As").Error!.Value.Span.Should().Be(new SourceSpan(0, 2));
+    }
+
+    [Fact]
     public void APluginFunctionAsWrittenInTheReadme()
     {
         PallasEngine engine = PallasEngineBuilder.CreateDefault().AddFunction(new BeamDeflection()).Build();
