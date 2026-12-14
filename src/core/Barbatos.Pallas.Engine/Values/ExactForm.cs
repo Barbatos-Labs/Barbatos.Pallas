@@ -91,6 +91,14 @@ internal sealed class ExactForm
     /// <summary>Gets the value of a rational form; meaningful only when <see cref="IsRational"/>.</summary>
     public decimal RationalValue => _terms.Length == 0 ? 0m : _terms[0].Coefficient;
 
+    /// <summary>Returns whether two values have the same form: the same terms, or both none.</summary>
+    /// <param name="first">A form, or <see langword="null"/> for none.</param>
+    /// <param name="second">Another form, or <see langword="null"/> for none.</param>
+    /// <returns><see langword="true"/> when both are the same sum of terms, or both are none.</returns>
+    /// <remarks>A form is made anew by each operation, so two values calculated alike have equal forms, not one.</remarks>
+    public static bool Same(ExactForm? first, ExactForm? second) =>
+        ReferenceEquals(first, second) || (first is not null && second is not null && first.Terms.SequenceEqual(second.Terms));
+
     /// <summary>Returns the form of a rational number.</summary>
     public static ExactForm Rational(decimal value)
     {

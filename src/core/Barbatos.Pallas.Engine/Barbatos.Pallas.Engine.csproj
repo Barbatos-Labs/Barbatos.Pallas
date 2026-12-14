@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <RootNamespace>Barbatos.Pallas.Engine</RootNamespace>
-    <Description>The Barbatos.Pallas calculation engine: binding, a function and constant plugin registry, compiled evaluation, calculator memory and sessions, result formatting, calculus, Verify, Base-N, matrices, vectors, statistics, distributions, equations, inequalities and ratios. Carries the parser and printers (Barbatos.Pallas.Expressions) and the mathematics it is built on (Numerics, LinearAlgebra, Statistics, Solvers).</Description>
+    <Description>The Barbatos.Pallas calculation engine: binding, a function and constant plugin registry, compiled evaluation, calculator memory and sessions, result formatting, calculus, Verify, Base-N, matrices, vectors, statistics, distributions, equations, inequalities and ratios, and the formulas of design codes, calculated by the same precision rule. Carries the parsers and printers (Barbatos.Pallas.Expressions) and the mathematics it is built on (Numerics, LinearAlgebra, Statistics, Solvers).</Description>
   </PropertyGroup>
 
   <!--

@@ -215,6 +215,80 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void Formulas()
+    {
+        FormulaNode formula = FormulaParser.Parse("M / (b * h0^2)").Root!;
+        FormulaBindings values = new FormulaBindings().Number("M", 60m).Number("b", 0.22m).Number("h0", 0.36m);
+
+        FormulaEvaluator.Evaluate(formula, values).Value.ToDecimal().Should().Be(2104.3771043771043771043771044m);
+        FormulaPrinter.PrintMath(formula, new FormulaValueNotation(values, NumberFormat.Norm1)).Should().Be("60 / (0.22 × 0.36²)");
+
+        FormulaResult failed = FormulaEvaluator.Evaluate(FormulaParser.Parse("M / (b - b)").Root!, values);
+        failed.Error!.Value.Kind.Should().Be(FormulaErrorKind.DivisionByZero);
+        failed.Error!.Value.Span.Should().Be(new SourceSpan(2, 1));
+
+        FormulaEvaluator.Evaluate(FormulaParser.Parse("0^0").Root!, values).Value.ToDecimal().Should().Be(1m);
+        FormulaEvaluator.Evaluate(FormulaParser.Parse("(-8)^(1/3)").Root!, values).Error!.Value.Kind.Should().Be(FormulaErrorKind.OutOfDomain);
+    }
+
+    [Fact]
+    public void Dimensions()
+    {
+        FormulaNode formula = FormulaParser.Parse("M / (b * h0^2)").Root!;
+        UnitDimensions units = UnitDimensions.SI.With("T", "kN");
+        Dictionary<string, string> unitOf = new() { ["M"] = "kN·m", ["b"] = "mm", ["h0"] = "mm", ["A_s"] = "mm²" };
+        QuantityDimension? DimensionOf(string name) =>
+            unitOf.TryGetValue(name, out string? unit) && units.TryParse(unit, out QuantityDimension dimension) ? dimension : null;
+
+        units.TryParse("MPa", out QuantityDimension stress).Should().BeTrue();
+        FormulaDimensions.Check(formula, DimensionOf, stress).Succeeded.Should().BeTrue();
+        FormulaDimensionError unlike = FormulaDimensions.Check(FormulaParser.Parse("h0 - A_s").Root!, DimensionOf).Error!.Value;
+        unlike.Kind.Should().Be(FormulaDimensionErrorKind.Unlike);
+        unlike.Span.Should().Be(new SourceSpan(5, 3));
+        unlike.Found.ToString().Should().Be("L²");
+        unlike.Expected.ToString().Should().Be("L");
+        units.TryParse("T/m²", out QuantityDimension pressure).Should().BeTrue();
+        pressure.Should().Be(stress);
+    }
+
+    [Fact]
+    public void Steps()
+    {
+        FormulaNode xi = FormulaParser.Parse("1 - sqrt(1 - 2*am)").Root!;
+        FormulaBindings moment = new FormulaBindings().Number("am", 0.183m);
+        FormulaTrace trace = FormulaEvaluator.Trace(xi, moment);
+        FormulaValueNotation substituted = new(moment, NumberFormat.Norm1);
+
+        IEnumerable<string> stages = Enumerable.Range(0, trace.Stages).Select(stage => FormulaPrinter.PrintMath(xi,
+            new FormulaStepNotation(trace.Steps.Where(step => step.Stage <= stage), NumberFormat.Fix(3), substituted)));
+        stages.Should().Equal("1 − √(1 − 2 × 0.183)", "1 − √(1 − 0.366)", "1 − √(0.634)", "1 − 0.796");
+        trace.Result.Value.ToDecimal().Should().Be(0.203758830504225m);
+    }
+
+    [Fact]
+    public void Sheets()
+    {
+        FormulaSheet sheet = FormulaSheet.Create([
+            KeyValuePair.Create("am", FormulaParser.Parse("M / (Rb*b*h0^2)").Root!),
+            KeyValuePair.Create("xi", FormulaParser.Parse("1 - sqrt(1 - 2*am)").Root!),
+            KeyValuePair.Create("As", FormulaParser.Parse("xi*Rb*b*h0/Rs").Root!),
+        ]).Sheet!;
+        FormulaBindings section = new FormulaBindings()
+            .Number("M", 150_000_000m).Number("Rb", 14.5m).Number("b", 220m).Number("h0", 360m).Number("Rs", 350m);
+
+        FormulaSheetCalculation calculation = FormulaEvaluator.Calculate(sheet, section);
+        // am and 1 - 2*am are exact in decimal; the root holds 15 significant digits, and so does every value calculated
+        // from it: the exact As is 1562.52319269687851….
+        calculation.ResultOf("As").Value.ToDecimal().Should().Be(1562.52319269688m);
+
+        FormulaSheetCalculation larger = calculation.Recalculate(section.Number("M", 250_000_000m));
+        larger.Changed.Should().Equal("M", "am", "xi", "As");
+        larger.ResultOf("xi").Error!.Value.Kind.Should().Be(FormulaErrorKind.OutOfDomain);
+        larger.ResultOf("As").Error!.Value.Kind.Should().Be(FormulaErrorKind.UncalculatedName);
+        larger.ResultOf("As").Error!.Value.Span.Should().Be(new SourceSpan(0, 2));
+    }
+
+    [Fact]
     public void APluginFunctionAsWrittenInTheReadme()
     {
         PallasEngine engine = PallasEngineBuilder.CreateDefault().AddFunction(new BeamDeflection()).Build();

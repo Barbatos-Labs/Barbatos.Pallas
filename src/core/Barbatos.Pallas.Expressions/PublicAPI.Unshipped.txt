@@ -1,1 +1,190 @@
 #nullable enable
+Barbatos.Pallas.Expressions.FormulaAtom
+Barbatos.Pallas.Expressions.FormulaAtom.Kind.get -> Barbatos.Pallas.Expressions.FormulaAtomKind
+Barbatos.Pallas.Expressions.FormulaAtom.Text.get -> string!
+Barbatos.Pallas.Expressions.FormulaAtomKind
+Barbatos.Pallas.Expressions.FormulaAtomKind.Number = 1 -> Barbatos.Pallas.Expressions.FormulaAtomKind
+Barbatos.Pallas.Expressions.FormulaAtomKind.Operator = 2 -> Barbatos.Pallas.Expressions.FormulaAtomKind
+Barbatos.Pallas.Expressions.FormulaAtomKind.Separator = 4 -> Barbatos.Pallas.Expressions.FormulaAtomKind
+Barbatos.Pallas.Expressions.FormulaAtomKind.Subscript = 6 -> Barbatos.Pallas.Expressions.FormulaAtomKind
+Barbatos.Pallas.Expressions.FormulaAtomKind.Symbol = 0 -> Barbatos.Pallas.Expressions.FormulaAtomKind
+Barbatos.Pallas.Expressions.FormulaAtomKind.Value = 5 -> Barbatos.Pallas.Expressions.FormulaAtomKind
+Barbatos.Pallas.Expressions.FormulaAtomKind.Word = 3 -> Barbatos.Pallas.Expressions.FormulaAtomKind
+Barbatos.Pallas.Expressions.FormulaBinary
+Barbatos.Pallas.Expressions.FormulaBinary.Left.get -> Barbatos.Pallas.Expressions.FormulaNode!
+Barbatos.Pallas.Expressions.FormulaBinary.Operator.get -> Barbatos.Pallas.Expressions.FormulaOperator
+Barbatos.Pallas.Expressions.FormulaBinary.OperatorSpan.get -> Barbatos.Pallas.Expressions.SourceSpan
+Barbatos.Pallas.Expressions.FormulaBinary.Right.get -> Barbatos.Pallas.Expressions.FormulaNode!
+Barbatos.Pallas.Expressions.FormulaCall
+Barbatos.Pallas.Expressions.FormulaCall.Arguments.get -> System.Collections.Immutable.ImmutableArray<Barbatos.Pallas.Expressions.FormulaNode!>
+Barbatos.Pallas.Expressions.FormulaCall.Function.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+Barbatos.Pallas.Expressions.FormulaDiagnostic
+Barbatos.Pallas.Expressions.FormulaDiagnostic.Code.get -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaDiagnostic.Code.init -> void
+Barbatos.Pallas.Expressions.FormulaDiagnostic.Deconstruct(out Barbatos.Pallas.Expressions.FormulaErrorCode Code, out Barbatos.Pallas.Expressions.SourceSpan Span) -> void
+Barbatos.Pallas.Expressions.FormulaDiagnostic.Equals(Barbatos.Pallas.Expressions.FormulaDiagnostic other) -> bool
+Barbatos.Pallas.Expressions.FormulaDiagnostic.FormulaDiagnostic() -> void
+Barbatos.Pallas.Expressions.FormulaDiagnostic.FormulaDiagnostic(Barbatos.Pallas.Expressions.FormulaErrorCode Code, Barbatos.Pallas.Expressions.SourceSpan Span) -> void
+Barbatos.Pallas.Expressions.FormulaDiagnostic.Span.get -> Barbatos.Pallas.Expressions.SourceSpan
+Barbatos.Pallas.Expressions.FormulaDiagnostic.Span.init -> void
+Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.Empty = 0 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.FunctionNotCalled = 9 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.InvalidNumber = 4 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.MisplacedComma = 7 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.MissingClosingParenthesis = 5 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.MissingOperand = 2 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.MissingOperator = 3 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.NameExpected = 11 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.TooDeep = 12 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.UnexpectedCharacter = 1 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.UnknownFunction = 8 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.UnmatchedClosingParenthesis = 6 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaErrorCode.WrongArgumentCount = 10 -> Barbatos.Pallas.Expressions.FormulaErrorCode
+Barbatos.Pallas.Expressions.FormulaFence
+Barbatos.Pallas.Expressions.FormulaFence.Close.get -> string!
+Barbatos.Pallas.Expressions.FormulaFence.Inner.get -> Barbatos.Pallas.Expressions.FormulaLayout!
+Barbatos.Pallas.Expressions.FormulaFence.Open.get -> string!
+Barbatos.Pallas.Expressions.FormulaFraction
+Barbatos.Pallas.Expressions.FormulaFraction.Denominator.get -> Barbatos.Pallas.Expressions.FormulaLayout!
+Barbatos.Pallas.Expressions.FormulaFraction.Numerator.get -> Barbatos.Pallas.Expressions.FormulaLayout!
+Barbatos.Pallas.Expressions.FormulaFunction
+Barbatos.Pallas.Expressions.FormulaFunction.ArgumentRole(int index) -> Barbatos.Pallas.Expressions.FormulaNameRole
+Barbatos.Pallas.Expressions.FormulaFunction.MaximumArguments.get -> int
+Barbatos.Pallas.Expressions.FormulaFunction.MinimumArguments.get -> int
+Barbatos.Pallas.Expressions.FormulaFunction.Name.get -> string!
+Barbatos.Pallas.Expressions.FormulaGroup
+Barbatos.Pallas.Expressions.FormulaGroup.Inner.get -> Barbatos.Pallas.Expressions.FormulaNode!
+Barbatos.Pallas.Expressions.FormulaLayout
+Barbatos.Pallas.Expressions.FormulaLayout.Node.get -> Barbatos.Pallas.Expressions.FormulaNode!
+Barbatos.Pallas.Expressions.FormulaName
+Barbatos.Pallas.Expressions.FormulaName.Name.get -> string!
+Barbatos.Pallas.Expressions.FormulaName.Role.get -> Barbatos.Pallas.Expressions.FormulaNameRole
+Barbatos.Pallas.Expressions.FormulaNameRole
+Barbatos.Pallas.Expressions.FormulaNameRole.Key = 3 -> Barbatos.Pallas.Expressions.FormulaNameRole
+Barbatos.Pallas.Expressions.FormulaNameRole.List = 1 -> Barbatos.Pallas.Expressions.FormulaNameRole
+Barbatos.Pallas.Expressions.FormulaNameRole.Number = 0 -> Barbatos.Pallas.Expressions.FormulaNameRole
+Barbatos.Pallas.Expressions.FormulaNameRole.Table = 2 -> Barbatos.Pallas.Expressions.FormulaNameRole
+Barbatos.Pallas.Expressions.FormulaNegation
+Barbatos.Pallas.Expressions.FormulaNegation.Operand.get -> Barbatos.Pallas.Expressions.FormulaNode!
+Barbatos.Pallas.Expressions.FormulaNode
+Barbatos.Pallas.Expressions.FormulaNode.Span.get -> Barbatos.Pallas.Expressions.SourceSpan
+Barbatos.Pallas.Expressions.FormulaNotation
+Barbatos.Pallas.Expressions.FormulaNotation.FormulaNotation() -> void
+Barbatos.Pallas.Expressions.FormulaNumber
+Barbatos.Pallas.Expressions.FormulaNumber.Exponent.get -> int?
+Barbatos.Pallas.Expressions.FormulaNumber.FractionDigits.get -> int
+Barbatos.Pallas.Expressions.FormulaNumber.Significand.get -> string!
+Barbatos.Pallas.Expressions.FormulaNumber.Text.get -> string!
+Barbatos.Pallas.Expressions.FormulaOperator
+Barbatos.Pallas.Expressions.FormulaOperator.Add = 0 -> Barbatos.Pallas.Expressions.FormulaOperator
+Barbatos.Pallas.Expressions.FormulaOperator.Divide = 3 -> Barbatos.Pallas.Expressions.FormulaOperator
+Barbatos.Pallas.Expressions.FormulaOperator.Multiply = 2 -> Barbatos.Pallas.Expressions.FormulaOperator
+Barbatos.Pallas.Expressions.FormulaOperator.Power = 4 -> Barbatos.Pallas.Expressions.FormulaOperator
+Barbatos.Pallas.Expressions.FormulaOperator.Subtract = 1 -> Barbatos.Pallas.Expressions.FormulaOperator
+Barbatos.Pallas.Expressions.FormulaParseResult
+Barbatos.Pallas.Expressions.FormulaParseResult.Diagnostic.get -> Barbatos.Pallas.Expressions.FormulaDiagnostic?
+Barbatos.Pallas.Expressions.FormulaParseResult.Keys.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaParseResult.Lists.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaParseResult.Numbers.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaParseResult.Root.get -> Barbatos.Pallas.Expressions.FormulaNode?
+Barbatos.Pallas.Expressions.FormulaParseResult.Succeeded.get -> bool
+Barbatos.Pallas.Expressions.FormulaParseResult.Tables.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaParseResult.Text.get -> string!
+Barbatos.Pallas.Expressions.FormulaParser
+Barbatos.Pallas.Expressions.FormulaPower
+Barbatos.Pallas.Expressions.FormulaPower.Base.get -> Barbatos.Pallas.Expressions.FormulaLayout!
+Barbatos.Pallas.Expressions.FormulaPower.Exponent.get -> Barbatos.Pallas.Expressions.FormulaLayout!
+Barbatos.Pallas.Expressions.FormulaPrinter
+Barbatos.Pallas.Expressions.FormulaRoot
+Barbatos.Pallas.Expressions.FormulaRoot.Radicand.get -> Barbatos.Pallas.Expressions.FormulaLayout!
+Barbatos.Pallas.Expressions.FormulaRow
+Barbatos.Pallas.Expressions.FormulaRow.Items.get -> System.Collections.Immutable.ImmutableArray<Barbatos.Pallas.Expressions.FormulaLayout!>
+Barbatos.Pallas.Expressions.FormulaSheet
+Barbatos.Pallas.Expressions.FormulaSheet.Inputs.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaSheet.Keys.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaSheet.Lists.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaSheet.Names.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaSheet.Tables.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaSheet.TryGetFormula(string! name, out Barbatos.Pallas.Expressions.FormulaNode? formula) -> bool
+Barbatos.Pallas.Expressions.FormulaSheet.UsedBy(string! name) -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaSheet.Uses(string! name) -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaSheet.this[string! name].get -> Barbatos.Pallas.Expressions.FormulaNode!
+Barbatos.Pallas.Expressions.FormulaSheetError
+Barbatos.Pallas.Expressions.FormulaSheetError.Cycle.get -> System.Collections.Immutable.ImmutableArray<string!>
+Barbatos.Pallas.Expressions.FormulaSheetError.Kind.get -> Barbatos.Pallas.Expressions.FormulaSheetErrorKind
+Barbatos.Pallas.Expressions.FormulaSheetError.Name.get -> string!
+Barbatos.Pallas.Expressions.FormulaSheetError.Node.get -> Barbatos.Pallas.Expressions.FormulaNode!
+Barbatos.Pallas.Expressions.FormulaSheetError.Span.get -> Barbatos.Pallas.Expressions.SourceSpan
+Barbatos.Pallas.Expressions.FormulaSheetErrorKind
+Barbatos.Pallas.Expressions.FormulaSheetErrorKind.Cycle = 1 -> Barbatos.Pallas.Expressions.FormulaSheetErrorKind
+Barbatos.Pallas.Expressions.FormulaSheetErrorKind.DuplicateName = 0 -> Barbatos.Pallas.Expressions.FormulaSheetErrorKind
+Barbatos.Pallas.Expressions.FormulaSheetErrorKind.NotANumber = 2 -> Barbatos.Pallas.Expressions.FormulaSheetErrorKind
+Barbatos.Pallas.Expressions.FormulaSheetResult
+Barbatos.Pallas.Expressions.FormulaSheetResult.Error.get -> Barbatos.Pallas.Expressions.FormulaSheetError?
+Barbatos.Pallas.Expressions.FormulaSheetResult.Sheet.get -> Barbatos.Pallas.Expressions.FormulaSheet?
+Barbatos.Pallas.Expressions.FormulaSheetResult.Succeeded.get -> bool
+Barbatos.Pallas.Expressions.FormulaSymbolPart
+Barbatos.Pallas.Expressions.FormulaSymbolPart.Deconstruct(out string! Text, out bool IsSubscript) -> void
+Barbatos.Pallas.Expressions.FormulaSymbolPart.Equals(Barbatos.Pallas.Expressions.FormulaSymbolPart other) -> bool
+Barbatos.Pallas.Expressions.FormulaSymbolPart.FormulaSymbolPart() -> void
+Barbatos.Pallas.Expressions.FormulaSymbolPart.FormulaSymbolPart(string! Text, bool IsSubscript) -> void
+Barbatos.Pallas.Expressions.FormulaSymbolPart.IsSubscript.get -> bool
+Barbatos.Pallas.Expressions.FormulaSymbolPart.IsSubscript.init -> void
+Barbatos.Pallas.Expressions.FormulaSymbolPart.Text.get -> string!
+Barbatos.Pallas.Expressions.FormulaSymbolPart.Text.init -> void
+Barbatos.Pallas.Expressions.FormulaSyntax
+Barbatos.Pallas.Expressions.FormulaSyntax.FormulaSyntax(System.Collections.Generic.IEnumerable<Barbatos.Pallas.Expressions.FormulaFunction!>! functions) -> void
+Barbatos.Pallas.Expressions.FormulaSyntax.Functions.get -> System.Collections.Immutable.ImmutableArray<Barbatos.Pallas.Expressions.FormulaFunction!>
+Barbatos.Pallas.Expressions.FormulaValueText
+Barbatos.Pallas.Expressions.FormulaValueText.FormulaValueText(string! text, bool isNegative) -> void
+Barbatos.Pallas.Expressions.FormulaValueText.IsNegative.get -> bool
+Barbatos.Pallas.Expressions.FormulaValueText.Text.get -> string!
+Barbatos.Pallas.Expressions.SourceSpan.Contains(Barbatos.Pallas.Expressions.SourceSpan other) -> bool
+const Barbatos.Pallas.Expressions.FormulaParser.MaxDepth = 256 -> int
+override Barbatos.Pallas.Expressions.FormulaDiagnostic.GetHashCode() -> int
+override Barbatos.Pallas.Expressions.FormulaFunction.ToString() -> string!
+override Barbatos.Pallas.Expressions.FormulaNode.ToString() -> string!
+override Barbatos.Pallas.Expressions.FormulaSymbolPart.GetHashCode() -> int
+override Barbatos.Pallas.Expressions.FormulaValueText.ToString() -> string!
+static Barbatos.Pallas.Expressions.FormulaDiagnostic.operator !=(Barbatos.Pallas.Expressions.FormulaDiagnostic left, Barbatos.Pallas.Expressions.FormulaDiagnostic right) -> bool
+static Barbatos.Pallas.Expressions.FormulaDiagnostic.operator ==(Barbatos.Pallas.Expressions.FormulaDiagnostic left, Barbatos.Pallas.Expressions.FormulaDiagnostic right) -> bool
+static Barbatos.Pallas.Expressions.FormulaFunction.Abs.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Acos.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Asin.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Atan.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Ceiling.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Cos.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Exp.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Floor.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Ln.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Log.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Max.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Min.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Sin.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Sqrt.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Sum.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Table.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaFunction.Tan.get -> Barbatos.Pallas.Expressions.FormulaFunction!
+static Barbatos.Pallas.Expressions.FormulaNotation.Default.get -> Barbatos.Pallas.Expressions.FormulaNotation!
+static Barbatos.Pallas.Expressions.FormulaParser.Parse(string! text, Barbatos.Pallas.Expressions.FormulaSyntax? syntax = null) -> Barbatos.Pallas.Expressions.FormulaParseResult!
+static Barbatos.Pallas.Expressions.FormulaPrinter.Layout(Barbatos.Pallas.Expressions.FormulaNode! formula, Barbatos.Pallas.Expressions.FormulaNotation? notation = null) -> Barbatos.Pallas.Expressions.FormulaLayout!
+static Barbatos.Pallas.Expressions.FormulaPrinter.Print(Barbatos.Pallas.Expressions.FormulaNode! formula) -> string!
+static Barbatos.Pallas.Expressions.FormulaPrinter.PrintMath(Barbatos.Pallas.Expressions.FormulaNode! formula, Barbatos.Pallas.Expressions.FormulaNotation? notation = null) -> string!
+static Barbatos.Pallas.Expressions.FormulaSheet.Create(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, Barbatos.Pallas.Expressions.FormulaNode!>>! formulas) -> Barbatos.Pallas.Expressions.FormulaSheetResult!
+static Barbatos.Pallas.Expressions.FormulaSymbolPart.operator !=(Barbatos.Pallas.Expressions.FormulaSymbolPart left, Barbatos.Pallas.Expressions.FormulaSymbolPart right) -> bool
+static Barbatos.Pallas.Expressions.FormulaSymbolPart.operator ==(Barbatos.Pallas.Expressions.FormulaSymbolPart left, Barbatos.Pallas.Expressions.FormulaSymbolPart right) -> bool
+static Barbatos.Pallas.Expressions.FormulaSyntax.Standard.get -> Barbatos.Pallas.Expressions.FormulaSyntax!
+virtual Barbatos.Pallas.Expressions.FormulaNotation.ArgumentSeparator.get -> string!
+virtual Barbatos.Pallas.Expressions.FormulaNotation.DrawnSymbol(Barbatos.Pallas.Expressions.FormulaName! name) -> System.Collections.Generic.IReadOnlyList<Barbatos.Pallas.Expressions.FormulaSymbolPart>?
+virtual Barbatos.Pallas.Expressions.FormulaNotation.Number(Barbatos.Pallas.Expressions.FormulaNumber! number) -> string!
+virtual Barbatos.Pallas.Expressions.FormulaNotation.ResultOf(Barbatos.Pallas.Expressions.FormulaNode! part) -> Barbatos.Pallas.Expressions.FormulaValueText?
+virtual Barbatos.Pallas.Expressions.FormulaNotation.RowOf(Barbatos.Pallas.Expressions.FormulaName! table, Barbatos.Pallas.Expressions.FormulaName! key) -> Barbatos.Pallas.Expressions.FormulaValueText?
+virtual Barbatos.Pallas.Expressions.FormulaNotation.Symbol(Barbatos.Pallas.Expressions.FormulaName! name) -> string!
+virtual Barbatos.Pallas.Expressions.FormulaNotation.Table(Barbatos.Pallas.Expressions.FormulaName! table, Barbatos.Pallas.Expressions.FormulaName! key) -> string!
+virtual Barbatos.Pallas.Expressions.FormulaNotation.ValueOf(Barbatos.Pallas.Expressions.FormulaName! name) -> Barbatos.Pallas.Expressions.FormulaValueText?
+virtual Barbatos.Pallas.Expressions.FormulaNotation.ValuesOf(Barbatos.Pallas.Expressions.FormulaName! list) -> System.Collections.Generic.IReadOnlyList<Barbatos.Pallas.Expressions.FormulaValueText!>?
+~override Barbatos.Pallas.Expressions.FormulaDiagnostic.Equals(object obj) -> bool
+~override Barbatos.Pallas.Expressions.FormulaDiagnostic.ToString() -> string
+~override Barbatos.Pallas.Expressions.FormulaSymbolPart.Equals(object obj) -> bool
+~override Barbatos.Pallas.Expressions.FormulaSymbolPart.ToString() -> string

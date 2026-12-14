@@ -22,8 +22,8 @@ Conversation with the maintainer is in Vietnamese. Code, comments, XML docs and 
 | `tests/Barbatos.Pallas.Architecture.Tests` | Dependency graph (`ArchitectureMap`), which projects are packages and what each carries (`PackagingRulesTests`), the public surface of every core library tracked (`PublicApiTrackingTests`) and described in its package's API reference (`ApiReferenceTests`), and the floating-point IL/metadata scanner |
 | `tests/Barbatos.Pallas.Conformance.Tests` | Worked examples of the reference calculator's manual as JSON data (`Data/calculator`) |
 | `tests/Barbatos.Pallas.Numerics.Tests` | Accuracy against PeterO.Numbers 40-digit references (50-digit for erf, erfc and Poisson), CsCheck properties, manual values |
-| `tests/Barbatos.Pallas.Expressions.Tests` | Precedence as tree shapes, print-and-reparse properties per application, fuzzing, lexer allocations |
-| `tests/Barbatos.Pallas.Engine.Tests` | The precision rule value by value, display forms, calculus, Verify, Base-N, matrices and vectors, statistics, distributions, Math Box (the Same Result presets pinned value by value) and its properties over every throw, hour and set of bounds, compiled expressions against the line (constant folding included), plugins, integrals against PeterO.Numbers, evaluation properties |
+| `tests/Barbatos.Pallas.Expressions.Tests` | Precedence as tree shapes, print-and-reparse properties per application, fuzzing, lexer allocations; the formula language likewise - precedence, names, every error with its span, the three printers, parts written as the values a notation gives, every box of a layout with the part it draws and symbols drawn with their subscripts, the canonical text read back over generated formulas (`FormulaParserTests`, `FormulaPrinterTests`); sheets ordered, with their inputs, every error and generated chains and cycles (`FormulaSheetTests`) |
+| `tests/Barbatos.Pallas.Engine.Tests` | The precision rule value by value, display forms, calculus, Verify, Base-N, matrices and vectors, statistics, distributions, Math Box (the Same Result presets pinned value by value) and its properties over every throw, hour and set of bounds, compiled expressions against the line (constant folding included), plugins, integrals against PeterO.Numbers, evaluation properties; formulas by the precision rule value by value, every error with its span, printed with their values, calculated again with no allocation and on many threads at once (`FormulaEvaluatorTests`); their dimensions from the units of their names, the units the SI and an application write, every rule and error with its span (`FormulaDimensionsTests`); their steps and stages against the tree, and printed stage by stage to the result `Evaluate` gives (`FormulaTraceTests`); sheets calculated as their formulas one after another, a failure reaching only the formulas that use its name, the names a recalculation changes, and generated sheets (`FormulaSheetCalculationTests`) |
 | `tests/Barbatos.Pallas.LinearAlgebra.Tests` | Exact determinants, inverses and linear systems against the Leibniz formula and multiplication back |
 | `tests/Barbatos.Pallas.Statistics.Tests` | Exact sums, variances and fits against the manual's fractions, two-pass definitions and normal equations; quartile ranks |
 | `tests/Barbatos.Pallas.Solvers.Tests` | Integer polynomials against polynomials built from known roots (sign, square-free part, Sturm count, division); iterated roots against those roots |
@@ -40,6 +40,7 @@ Conversation with the maintainer is in Vietnamese. Code, comments, XML docs and 
 | `docs/CALCULATOR-CATALOG.md` | Everything the calculator does, with manual pages |
 | `docs/CONFORMANCE.md` | Conformance data format, unverified behaviors and working assumptions (U1-U34), deliberate deviations (D1-D8) |
 | `docs/LINEAR-SYNTAX.md` | Canonical Linear Syntax: tokens, priority levels, contexts, the text-vs-keys decisions |
+| `docs/FORMULAS.md` | The formulas of design codes: their language, errors, printing and evaluation, the two powers that differ from the line, and the cancellation the precision rule costs |
 | `docs/reference-manual_VI.pdf` | The reference calculator's manual, kept locally. The manufacturer's copyright: gitignored (`docs/*.pdf`), never commit or redistribute it |
 | `build/Render-ManualPages.ps1` | Renders pages of the manual to PNG with Windows' own PDF API, to read pages whose content is only an image |
 | `build/Test-Packages.ps1` | Installs the two packed packages into programs outside the repository and calculates with them on net8.0, net9.0 and net10.0; with `-PublicKeyToken`, also checks every assembly they hold is strong-named with it |
@@ -72,6 +73,11 @@ of its own from a tag `app-v…`; the app's three secrets, the rehearsals on Git
 Graphing (a library carried by the DependencyInjection package, with an `AllowList` entry for screen coordinates, on a
 compiled-expression API in Engine), M4 the graph as a view of the Table application (Presentation references
 Graphing), M5 hardening. Every application has its engine and every conformance case runs, none skipped.
+
+**After 1.0.0 - formulas** (decision of 11 Dec 2026, docs/FORMULAS.md): the formulas of design codes, read and
+printed in Expressions and calculated in Engine by the precision rule of the line, for an application that checks
+design rules. Their public API is in the two `PublicAPI.Unshipped.txt` and makes the next release of the packages
+1.1.0.
 
 - The app: `CalculatorShellViewModel` owns the one session; `CalculatorApps` is the registry every screen and the
   route table read; `SettingsViewModel` is Calc Settings; `SessionSnapshotJson` and `ISessionStore` keep the session
@@ -108,14 +114,21 @@ Graphing), M5 hardening. Every application has its engine and every conformance 
 - Numerics holds only what .NET lacks: `Trigonometry`, `IntegerFunctions`, `Fractions`, `Sexagesimal`, `AngleUnit`,
   `ErrorFunction` and `PoissonDistribution`.
 - Expressions reads Canonical Linear Syntax into an immutable syntax tree and prints it back, as linear text or LaTeX.
-  It evaluates nothing.
+  It also reads the formulas of design codes, a language of their own (`FormulaParser`, docs/FORMULAS.md: names of any
+  length, no implicit multiplication), prints them three ways (`FormulaPrinter`), and orders a chain of them
+  (`FormulaSheet`). It evaluates nothing.
 - Engine binds, compiles and evaluates that tree: `Value` with the precision rule, exact display forms, sessions and
   memory, the formatter and the FORMAT conversions, calculus, Verify, Complex and Base-N, the plugin API, and the Math
   Box application: `CalculatorSession.Simulate` (Dice Roll and Coin Toss, with the Same Result presets of D8),
   `NumberLine` and `CalculatorSession.CircleAngle` and `Clock`. `CalculatorSession.Compile` gives a
   `CompiledExpression` in x, read and bound once, calculated as the line would at many x (`Evaluate`, `TryEvaluate`
   for drawing at the value `ValueOf` says an x becomes, `Derivative`), with its constant calls folded once
-  (`ConstantFolder`).
+  (`ConstantFolder`). `FormulaEvaluator` calculates a formula with the values bound to its names (`FormulaBindings`)
+  by the same `ValueMath` and `Operations`, and `FormulaValueNotation` prints it with them; `FormulaEvaluator.Trace`
+  keeps each of its steps with its stage (`FormulaTrace`, `FormulaStep`), and `FormulaStepNotation` prints it reduced
+  stage by stage through `FormulaNotation.ResultOf`. `FormulaDimensions` checks its dimension from the units of its
+  names (`UnitDimensions`, `QuantityDimension`), without values. `FormulaEvaluator.Calculate` calculates a sheet in its
+  order (`FormulaSheetCalculation`), and `Recalculate` again with new inputs, naming the values that changed.
 - Graphing samples a `CompiledExpression` across a `GraphViewport` (`GraphSampler`: pieces clipped to it, breaks told
   apart as asymptotes or jumps) and finds roots, extrema and intersections on the engine's values (`GraphAnalysis`,
   `GraphFeature`: x a `Value`, y the engine's `Calculation`). Its `double` only places points.
@@ -338,6 +351,10 @@ Things that will save time:
   existing input read differently under longest match. The print-and-reparse property in `LinearPrinterTests` and the
   fuzz tests are what catch that; keep them passing rather than narrowing their generators.
 - **Parsing never throws for input.** Errors are a `SyntaxErrorCode` with a span; only null arguments throw.
+- **The canonical text of a formula is a stored format too** (`FormulaPrinter.Print`): applications keep it to tell an
+  edited formula from a reformatted one, so a change of how a tree prints is a decision-log entry. The formula language
+  has no implicit multiplication on purpose, and its two powers that differ from the line (docs/FORMULAS.md §4.4) are
+  decisions, not oversights.
 
 ### Architecture
 

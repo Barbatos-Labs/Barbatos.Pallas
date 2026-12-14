@@ -1,6 +1,6 @@
 # Barbatos.Pallas.Engine
 
-The Barbatos.Pallas calculation engine: binding, a function and constant plugin registry, compiled evaluation, calculator memory and sessions, result formatting, calculus, Verify, Base-N, matrices, vectors, statistics, distributions, equations, inequalities and ratios.
+The Barbatos.Pallas calculation engine: binding, a function and constant plugin registry, compiled evaluation, calculator memory and sessions, result formatting, calculus, Verify, Base-N, matrices, vectors, statistics, distributions, equations, inequalities and ratios, and the formulas of design codes, calculated by the same precision rule.
 
 > **Status: 1.0.** The API below is tested on .NET 8, 9 and 10, and it follows semantic versioning: an incompatible
 > change waits for 2.0.
@@ -13,9 +13,9 @@ dotnet add package Barbatos.Pallas.Engine
 
 The package has no dependencies. It carries the libraries the engine is built on, each an assembly and a namespace of
 its own, whose public types can be used directly: `Barbatos.Pallas.Expressions` (the lexer, the parser and the linear
-and LaTeX printers), `Barbatos.Pallas.Numerics`, `Barbatos.Pallas.LinearAlgebra`, `Barbatos.Pallas.Statistics` and
-`Barbatos.Pallas.Solvers`. The reference data - CODATA constants, NIST unit conversions, CIAAW atomic weights - the
-spreadsheet and function graphing come with
+and LaTeX printers, and the reader and printers of formulas), `Barbatos.Pallas.Numerics`,
+`Barbatos.Pallas.LinearAlgebra`, `Barbatos.Pallas.Statistics` and `Barbatos.Pallas.Solvers`. The reference data -
+CODATA constants, NIST unit conversions, CIAAW atomic weights - the spreadsheet and function graphing come with
 [Barbatos.Pallas.DependencyInjection](https://www.nuget.org/packages/Barbatos.Pallas.DependencyInjection), which
 depends on this package.
 
@@ -256,6 +256,93 @@ sheet.CellValues = address => Value.FromDecimal(address.Row + 1);   // A1 = 1, A
 sheet.Evaluate("A2+7").Display.Text;                         // "9"
 sheet.Evaluate("Sum(A1:A4)").Display.Text;                   // "10"
 sheet.Ans;                                                   // still 0: Evaluate stores nothing
+```
+
+## Formulas
+
+The formulas of a design code or a calculation sheet - `M / (b × h₀²)`, `max(ρ, ρ_min)` - are not calculator input:
+their names are the symbols a standard prints, and `FormulaParser` of Barbatos.Pallas.Expressions reads them with the
+precedence of mathematics and no implicit multiplication
+([docs/FORMULAS.md](https://github.com/Barbatos-Labs/Barbatos.Pallas/blob/main/docs/FORMULAS.md)).
+`FormulaEvaluator` calculates one with the values bound to its names, by the arithmetic of the line: decimal input
+stays decimal, a function on `double` gives 15 significant digits, and an error is a value with its kind and span.
+
+```csharp
+using Barbatos.Pallas.Expressions;
+
+FormulaNode formula = FormulaParser.Parse("M / (b * h0^2)").Root!;
+FormulaBindings values = new FormulaBindings().Number("M", 60m).Number("b", 0.22m).Number("h0", 0.36m);
+
+FormulaEvaluator.Evaluate(formula, values).Value.ToDecimal();     // 2104.3771043771043771043771044, from decimals
+FormulaPrinter.PrintMath(formula, new FormulaValueNotation(values, NumberFormat.Norm1));
+                                                                  // "60 / (0.22 × 0.36²)", as a check shows it
+
+FormulaResult failed = FormulaEvaluator.Evaluate(FormulaParser.Parse("M / (b - b)").Root!, values);
+failed.Error!.Value.Kind;                                         // FormulaErrorKind.DivisionByZero
+failed.Error!.Value.Span;                                         // (2, 1), the division
+```
+
+`sum(L)` adds up a list and `table(T, k)` reads the row of a table that a key picks (`FormulaBindings.List`, `Table`
+and `Key`); a `double` is bound as `Value.FromDouble(x)`, where the precision rule applies. Two powers differ from the
+line: `0^0` is 1, and a negative number has a real power only for a whole exponent.
+
+`FormulaDimensions` checks the units of a formula before any value is known, from the unit kept beside each name and
+read by `UnitDimensions`: a formula that adds a depth to an area, or gives a moment where its unit says a force, is an
+error with its span. A number written in a sum is in the unit beside it, as codes write `h - 30` for a cover of 30 mm.
+
+```csharp
+UnitDimensions units = UnitDimensions.SI.With("T", "kN");         // T is the tonne-force here, not the tesla
+Dictionary<string, string> unitOf = new() { ["M"] = "kN·m", ["b"] = "mm", ["h0"] = "mm", ["A_s"] = "mm²" };
+QuantityDimension? DimensionOf(string name) =>
+    unitOf.TryGetValue(name, out string? unit) && units.TryParse(unit, out QuantityDimension dimension) ? dimension : null;
+
+units.TryParse("MPa", out QuantityDimension stress);
+FormulaDimensions.Check(formula, DimensionOf, stress).Succeeded;  // true: kN·m / mm³ is a stress
+FormulaDimensionError unlike = FormulaDimensions.Check(FormulaParser.Parse("h0 - A_s").Root!, DimensionOf).Error!.Value;
+unlike.Kind;                                                      // FormulaDimensionErrorKind.Unlike
+unlike.Span;                                                      // (5, 3), the area
+unlike.Found.ToString();                                          // "L²", where "L" was expected
+```
+
+`FormulaEvaluator.Trace` keeps the value of every operation on the way to the result, with the stage at which a
+calculation sheet writes it, the innermost first, and `FormulaStepNotation` prints the formula at any stage, so that a
+checker can follow a long formula with a pocket calculator:
+
+```csharp
+FormulaNode xi = FormulaParser.Parse("1 - sqrt(1 - 2*am)").Root!;
+FormulaBindings moment = new FormulaBindings().Number("am", 0.183m);
+FormulaTrace trace = FormulaEvaluator.Trace(xi, moment);
+FormulaValueNotation substituted = new(moment, NumberFormat.Norm1);
+
+IEnumerable<string> stages = Enumerable.Range(0, trace.Stages).Select(stage => FormulaPrinter.PrintMath(xi,
+    new FormulaStepNotation(trace.Steps.Where(step => step.Stage <= stage), NumberFormat.Fix(3), substituted)));
+                                     // "1 − √(1 − 2 × 0.183)", "1 − √(1 − 0.366)", "1 − √(0.634)", "1 − 0.796"
+trace.Result.Value.ToDecimal();      // 0.203758830504225, from the root as calculated, not as written
+```
+
+A calculation sheet is a chain of formulas, each defining a name from the names before it. `FormulaSheet` of
+Barbatos.Pallas.Expressions orders them once, and `FormulaEvaluator.Calculate` calculates them one after another,
+each value passed on as the engine holds it, so that a chain is as precise as one formula. A formula that fails is its
+own error, a formula that uses its name fails at that use, and the rest is calculated. A calculation keeps a copy of
+its inputs, so a view edits one set of bindings as the user types, and `Recalculate` calculates the sheet again with
+them and names the values that changed, which are all it needs to draw again:
+
+```csharp
+FormulaSheet sheet = FormulaSheet.Create([
+    KeyValuePair.Create("am", FormulaParser.Parse("M / (Rb*b*h0^2)").Root!),
+    KeyValuePair.Create("xi", FormulaParser.Parse("1 - sqrt(1 - 2*am)").Root!),
+    KeyValuePair.Create("As", FormulaParser.Parse("xi*Rb*b*h0/Rs").Root!),
+]).Sheet!;
+FormulaBindings section = new FormulaBindings()
+    .Number("M", 150_000_000m).Number("Rb", 14.5m).Number("b", 220m).Number("h0", 360m).Number("Rs", 350m);
+
+FormulaSheetCalculation calculation = FormulaEvaluator.Calculate(sheet, section);
+calculation.ResultOf("As").Value.ToDecimal();   // 1562.52319269688 mm², 15 digits from the root on
+
+FormulaSheetCalculation larger = calculation.Recalculate(section.Number("M", 250_000_000m));
+larger.Changed;                                 // ["M", "am", "xi", "As"]
+larger.ResultOf("xi").Error!.Value.Kind;        // FormulaErrorKind.OutOfDomain: 1 - 2*am is below 0
+larger.ResultOf("As").Error!.Value.Kind;        // FormulaErrorKind.UncalculatedName, at the xi it uses
 ```
 
 ## Plugins and data
