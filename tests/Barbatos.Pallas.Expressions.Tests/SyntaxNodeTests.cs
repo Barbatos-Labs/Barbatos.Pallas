@@ -184,6 +184,21 @@ public sealed class SyntaxNodeTests
     }
 
     [Fact]
+    public void SourceSpan_Contains_ASpanWithinIt_ItsEndsIncluded()
+    {
+        SourceSpan span = new(2, 5);
+
+        span.Contains(span).Should().BeTrue();
+        span.Contains(new SourceSpan(2, 1)).Should().BeTrue();
+        span.Contains(new SourceSpan(6, 1)).Should().BeTrue();
+        span.Contains(new SourceSpan(7, 0)).Should().BeTrue("a position at its end");
+        span.Contains(new SourceSpan(1, 2)).Should().BeFalse("it starts before");
+        span.Contains(new SourceSpan(6, 2)).Should().BeFalse("it ends after");
+        span.Contains(new SourceSpan(1, 7)).Should().BeFalse("it holds the span");
+        new SourceSpan(3, 1).Contains(span).Should().BeFalse();
+    }
+
+    [Fact]
     public void ParseResult_ExposesTheTextAndOutcome()
     {
         ParseResult success = ExpressionParser.Parse("1", SyntaxContext.Calculate);

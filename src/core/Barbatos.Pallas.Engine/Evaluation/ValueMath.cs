@@ -540,16 +540,19 @@ internal static class ValueMath
                 result = multiplied.Value;
             }
 
-            // The last square is not needed; it cannot fail where the product is a decimal, since it is below the
-            // product's square, and a failed one falls back to Math.Pow.
+            // No square is taken after the last bit: none is needed, and beyond decimal one overflows, at the cost of an
+            // exception. x² of 45000000, a moment in N·mm, took 3.0 µs where x×x took 0.2 µs (11 Dec 2026).
             remaining /= 2;
-            EvalResult squared = Multiply(square, square, context);
-            if (!squared.Succeeded)
+            if (remaining > 0)
             {
-                return squared;
-            }
+                EvalResult squared = Multiply(square, square, context);
+                if (!squared.Succeeded)
+                {
+                    return squared;
+                }
 
-            square = squared.Value;
+                square = squared.Value;
+            }
         }
 
         return n < 0 ? Divide(Value.One, result, context) : result;

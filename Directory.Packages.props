@@ -41,6 +41,9 @@
     <PackageVersion Include="xunit.v3" Version="4.0.1" />
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.11.2" />
+    <!-- Named by the tests on net8.0 and net9.0 only, over the 10.0.10 the code-coverage extension pulls
+         (tests/Directory.Build.props). -->
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <!-- Independent arbitrary-precision implementation (CC0), used ONLY as a differential test oracle. -->
     <PackageVersion Include="PeterO.Numbers" Version="1.8.2" />
     <PackageVersion Include="CsCheck" Version="4.9.0" />
